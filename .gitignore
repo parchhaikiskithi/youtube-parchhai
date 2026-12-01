@@ -22,8 +22,10 @@ data/oauth_pending/
 
 # Local SQLite databases & runtime data
 data/*.db
+data/*.bak*
 data/channel_manager.db
 data/pending_youtube_uploads.json
+data/story_history.json
 data/voice_quality/
 data/tts_debug/
 data/tts_acceptance/
