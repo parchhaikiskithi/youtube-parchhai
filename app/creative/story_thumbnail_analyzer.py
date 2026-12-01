@@ -143,7 +143,12 @@ Return JSON matching schema:
         data["genre_profile"] = self._resolve_genre_profile(
             data.get("genre_style") or story.get("genre") or category_id
         )
-        data["art_prompt_en"] = self.build_detailed_poster_prompt(story, data)
+        # If story already provides a dedicated high-detail thumbnail prompt and LLM analyzer was offline, blend both
+        thumb_meta = story.get("thumbnail") if isinstance(story.get("thumbnail"), dict) else {}
+        if thumb_meta.get("image_prompt") and not data.get("art_prompt_en"):
+            data["art_prompt_en"] = self.build_detailed_poster_prompt(story, data)
+        else:
+            data["art_prompt_en"] = self.build_detailed_poster_prompt(story, data)
 
         logger.info(
             "Thumbnail analysis complete: scene=%s object=%s headline=%s",

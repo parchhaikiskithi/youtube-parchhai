@@ -101,7 +101,11 @@ JSON schema:
                     f"अंधेरे का सच: {clean_title} | Mystery & Horror",
                     f"{clean_title} (रोंगटे खड़े कर देने वाली दास्तान)",
                 ],
-                "recommended_title": f"{clean_title} | {suffix} | Hindi Horror Story",
+                "recommended_title": (
+                    f"{clean_title} | {suffix}"
+                    if len(f"{clean_title} | {suffix}") <= 90
+                    else clean_title[:95]
+                ),
                 "description": (
                     f"{clean_title}\n\n"
                     f"{story.get('synopsis', 'एक रोंगटे खड़े कर देने वाली खौफ़नाक और रहस्यमयी दास्तान। रात के अंधेरे में छुपे उस सच का खुलासा जिसे जानकर आपके होश उड़ जाएंगे।')}\n\n"

@@ -22,7 +22,7 @@ from app.creative.thumbnail_character_bible import (
 )
 from app.creative.thumbnail_paths import canonical_thumbnail_path, story_thumbnail_in_workdir
 from app.creative.thumbnail_qc import validate_thumbnail
-from app.images.cloudflare_image import CloudflareImageGenerator
+from app.images.cloudflare_image import CloudflareImageGenerator, CloudflareImageQuotaExceeded
 from app.images.openai_image import OpenAIImageGenerator
 from app.video.thumbnail_generator import ThumbnailGenerator, YOUTUBE_THUMB_SIZE
 
@@ -93,7 +93,7 @@ class ThumbnailEngine:
             f"{category.thumbnail_tone}."
         )[:1800]
 
-    def _generate_art(self, prompt: str, out: Path, seed: int) -> bool:
+    def _generate_art(self, prompt: str, out: Path, seed: int, *, use_mythology_neg: bool = False) -> bool:
         if self.openai_images.is_available():
             try:
                 self.openai_images.generate(prompt, out, YOUTUBE_THUMB_SIZE)
@@ -104,6 +104,7 @@ class ThumbnailEngine:
 
         if not self.images.is_available():
             return False
+        neg_prompt = THUMB_NEGATIVE_EXTRA if use_mythology_neg else self.settings.image_negative_prompt
         for attempt in range(max(1, self.settings.image_max_retries)):
             try:
                 self.images.generate(
@@ -111,10 +112,13 @@ class ThumbnailEngine:
                     out,
                     YOUTUBE_THUMB_SIZE,
                     seed=seed + attempt * 31,
-                    negative_prompt=THUMB_NEGATIVE_EXTRA,
+                    negative_prompt=neg_prompt,
                 )
                 if out.exists() and out.stat().st_size > 55_000:
                     return True
+            except CloudflareImageQuotaExceeded as exc:
+                logger.warning("Thumbnail Cloudflare quota exhausted (%s); using fallback art immediately.", exc)
+                break
             except Exception as exc:
                 logger.warning("Thumbnail SDXL attempt %s: %s", attempt + 1, exc)
         return False
@@ -153,7 +157,12 @@ class ThumbnailEngine:
 
         base_art_path = output_dir / "thumb_art_base.png"
         base_seed = 8800 + int(story_id or 0) * 13
-        used_ai_base = self._generate_art(base_prompt, base_art_path, seed=base_seed)
+        used_ai_base = self._generate_art(
+            base_prompt,
+            base_art_path,
+            seed=base_seed,
+            use_mythology_neg=story_has_shiva_ganesha(story),
+        )
 
         for i in range(variant_count):
             concept = {**analysis, "variant": i + 1}
