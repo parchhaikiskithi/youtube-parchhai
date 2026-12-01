@@ -67,7 +67,7 @@ JSON schema:
         except Exception as exc:
             logger.warning("SEO generation LLM failed (%s). Using procedural horror SEO.", exc)
             title = story.get("title") or "पुरानी हवेली का खौफ़नाक सच: आधी रात का रहस्य"
-            clean_title = title.split("|")[0].split("-")[0].strip()
+            clean_title = title.split("|")[0].split(" - ")[0].strip()
             cat_hi_label = ""
             try:
                 from app.content.categories import get_category

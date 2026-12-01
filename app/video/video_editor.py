@@ -150,10 +150,10 @@ class VideoEditor:
         sub_base = srt_path or work_dir / "subtitles" / "subtitles_hi"
         sub_base.parent.mkdir(parents=True, exist_ok=True)
         ass_path = self.subtitles.build_from_story(
-            story, scene_durations, sub_base, use_ass=True
+            story, scene_durations, sub_base, use_ass=True, aspect_ratio=aspect_ratio
         )
         self.subtitles.build_from_story(
-            story, scene_durations, sub_base.with_suffix(".srt"), use_ass=False
+            story, scene_durations, sub_base.with_suffix(".srt"), use_ass=False, aspect_ratio=aspect_ratio
         )
 
         vf = self._subtitle_filter(ass_path)

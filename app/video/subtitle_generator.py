@@ -43,19 +43,30 @@ class SubtitleGenerator:
         path: Path,
         *,
         use_ass: bool = True,
+        aspect_ratio: str = "16:9",
     ) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         scenes_by_num = {s.get("scene_number"): s for s in story.get("scenes", [])}
 
+        # Aggregate consecutive durations per scene_number so narration + dialogue aren't duplicated
+        merged_durations: list[tuple[int, float]] = []
+        for scene_num, duration in scene_durations:
+            if merged_durations and merged_durations[-1][0] == scene_num:
+                prev_sn, prev_dur = merged_durations[-1]
+                merged_durations[-1] = (prev_sn, prev_dur + duration)
+            else:
+                merged_durations.append((scene_num, duration))
+
+        max_chars = 28 if aspect_ratio == "9:16" else self.settings.subtitle_max_chars
         cues: list[tuple[float, float, str]] = []
         cursor = 0.0
-        for scene_num, duration in scene_durations:
+        for scene_num, duration in merged_durations:
             scene = scenes_by_num.get(scene_num, {})
             text = self._scene_text(scene)
             if not text:
                 cursor += duration
                 continue
-            chunks = split_subtitle_chunks(text, max_chars=self.settings.subtitle_max_chars)
+            chunks = split_subtitle_chunks(text, max_chars=max_chars)
             if not chunks:
                 cursor += duration
                 continue
@@ -67,7 +78,7 @@ class SubtitleGenerator:
                 cursor = end
 
         if use_ass:
-            return self._write_ass(cues, path.with_suffix(".ass"))
+            return self._write_ass(cues, path.with_suffix(".ass"), aspect_ratio=aspect_ratio)
         return self._write_srt(cues, path)
 
     def _write_srt(self, cues: list[tuple[float, float, str]], path: Path) -> Path:
@@ -84,17 +95,29 @@ class SubtitleGenerator:
         path.write_text("\n".join(lines), encoding="utf-8")
         return path
 
-    def _write_ass(self, cues: list[tuple[float, float, str]], path: Path) -> Path:
+    def _write_ass(
+        self,
+        cues: list[tuple[float, float, str]],
+        path: Path,
+        *,
+        aspect_ratio: str = "16:9",
+    ) -> Path:
         font = self._resolve_font()
+        if aspect_ratio == "9:16":
+            res_x, res_y = 1080, 1920
+            font_size, margin_lr, margin_v = 54, 64, 240
+        else:
+            res_x, res_y = 1920, 1080
+            font_size, margin_lr, margin_v = 48, 80, 56
         header = f"""[Script Info]
 Title: Hindi Story
 ScriptType: v4.00+
-PlayResX: 1920
-PlayResY: 1080
+PlayResX: {res_x}
+PlayResY: {res_y}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Hindi,{font},48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,2,80,80,56,1
+Style: Hindi,{font},{font_size},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,2,{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

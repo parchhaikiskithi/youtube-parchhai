@@ -54,14 +54,14 @@ ANALYSIS_SCHEMA = """
   "genre_style": "suspense | mystery | horror | emotional | family | thriller | motivational",
   "lead_character": {
     "name": "character name",
-    "position": "left foreground | right foreground",
+    "position": "right foreground",
     "facial_expression": "intense shocked expression with wide eyes | glistening tears of betrayal",
     "pose_action": "holding a glowing brass lantern | reading a blood-stained letter with trembling hands",
     "appearance_en": "exact physical description matching story character sheet"
   },
   "supporting_element": {
     "description": "mysterious silhouette standing in shadowy doorway | shocked mother in background",
-    "position": "opposite side in midground"
+    "position": "upper-left midground"
   },
   "key_story_object": "exact physical object from story (brass lantern, yellowed letter, broken silver locket)",
   "environment_background": "ancient Indian haveli with decaying stone arches and moonlight | authentic middle-class Indian living room",
@@ -117,7 +117,7 @@ Story JSON:
 CRITICAL ART DIRECTION RULES:
 1. Identify the single most dramatic, shocking, emotional, or mysterious turning point in the story (often the twist, climax, or chilling discovery, NOT a boring opening scene).
 2. Lead character must have ultra-realistic Indian facial features, authentic skin texture, and intense, genuine emotional expression (shock, terror, tears, or fierce confrontation).
-3. Composition: Position the main subject on one third of the frame (left or right), with the secondary mystery element or opposing character in the opposite depth, and the story location in the background.
+3. Composition: Position the main character close-up cleanly in the right foreground facing left/camera, the secondary mystery element or doorway silhouette in the upper-left midground, and keep dark misty atmospheric negative space in the lower-left corner for poster typography.
 4. Key story object: Must be an exact tangible object from the story narration (lantern, letter, locked wooden box, old photograph).
 5. Lighting: Dramatic Bollywood thriller poster lighting matching the story genre (chiaroscuro, rim light, atmospheric volumetrics). Never force horror lighting onto warm emotional stories.
 6. NO TEXT in the artwork: The art prompt must request zero text, zero letters, zero watermarks.
@@ -185,13 +185,13 @@ Return JSON matching schema:
         lead = analysis.get("lead_character") or {}
         char_name = lead.get("name") or "lead protagonist"
         char_desc = lead.get("appearance_en") or "expressive Indian features with textured clothing"
-        char_pos = lead.get("position") or "left foreground"
+        char_pos = lead.get("position") or "right foreground"
         char_expr = lead.get("facial_expression") or "shocked and intense expression"
         char_pose = lead.get("pose_action") or "reaching forward with intense focus"
 
         support = analysis.get("supporting_element") or {}
         supp_desc = support.get("description") or "mysterious shadowy silhouette in background"
-        supp_pos = support.get("position") or "right midground"
+        supp_pos = support.get("position") or "upper-left midground"
 
         key_obj = analysis.get("key_story_object") or "revealing mysterious clue"
         env = analysis.get("environment_background") or "authentic atmospheric Indian setting"
@@ -212,6 +212,7 @@ Return JSON matching schema:
             f"Atmosphere: {atmosphere}. "
             f"Color grading: {palette}. "
             "Hyperrealistic skin textures, natural human eyes, anamorphic lens flare, shallow depth of field, 8k resolution. "
+            "Keep dark foggy negative space in the lower-left foreground for clean poster composition. "
             "ABSOLUTELY NO TEXT, NO LETTERS, NO WORDS, NO TYPOGRAPHY, NO WATERMARKS, NO BORDERS, NO CARTOON, NO CGI."
         )
         return prompt[:3800]
@@ -252,14 +253,14 @@ Return JSON matching schema:
             "genre_style": category_id,
             "lead_character": {
                 "name": name,
-                "position": "left foreground",
+                "position": "right foreground",
                 "facial_expression": "wide shocked eyes and intense emotional expression",
                 "pose_action": f"holding {key_obj} in trembling hands",
                 "appearance_en": desc,
             },
             "supporting_element": {
                 "description": "ominous shadowy figure looming in background mist",
-                "position": "right background",
+                "position": "upper-left background",
             },
             "key_story_object": key_obj,
             "environment_background": env_bg[:200],
