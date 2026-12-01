@@ -41,6 +41,7 @@ def dispatch_youtube_upload(
         )
         return {
             "status": "queued",
+            "reason": "daily_quota",
             "publish_at": entry["publish_at"],
             "queue_id": entry["id"],
         }

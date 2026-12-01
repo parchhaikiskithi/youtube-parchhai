@@ -41,10 +41,14 @@ def cmd_generate(args: argparse.Namespace) -> None:
         topic_hint=getattr(args, "topic", None),
     )
     print(result)
-    if args.upload and result.get("upload_status") != "uploaded":
+    status = result.get("upload_status")
+    if args.upload and status not in ("uploaded", "skipped_daily_limit"):
+        if status == "queued" and result.get("reason") == "daily_quota":
+            logging.info("Daily upload limit reached; video queued for next day slot.")
+            return
         logging.error(
             "Upload was requested but failed/deferred (status: %s). Exiting with error.",
-            result.get("upload_status"),
+            status,
         )
         sys.exit(1)
 

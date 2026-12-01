@@ -34,12 +34,11 @@ class PublishScheduler:
         return target.astimezone(ZoneInfo("UTC"))
 
     def next_slot_when_quota_exhausted(self) -> datetime:
-        """Earliest 6 PM slot when today's upload quota is already used (always tomorrow 6 PM)."""
-        from app.database import Repository, session_scope
+        """Earliest slot when today's upload quota is already used (always tomorrow)."""
+        from app.youtube.upload_queue import can_upload_today
 
         settings = get_settings()
-        with session_scope() as session:
-            full = Repository(session).uploads_today_count() >= settings.max_daily_uploads
+        full = not can_upload_today()
 
         tz = ZoneInfo(settings.timezone)
         now = datetime.now(tz)

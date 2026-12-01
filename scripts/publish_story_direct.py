@@ -29,7 +29,7 @@ def publish_direct(
     story_id: int,
     video_path_arg: str | None = None,
     privacy: str = "public",
-    force: bool = True,
+    force: bool = False,
 ) -> dict:
     settings = get_settings()
     work_dir = settings.output_dir / f"story_{story_id:03d}"
@@ -142,7 +142,7 @@ def main() -> None:
     parser.add_argument("--story-id", type=int, required=True, help="Story ID to publish")
     parser.add_argument("--video-path", type=str, default=None, help="Explicit video file path")
     parser.add_argument("--privacy", type=str, default="public", choices=["public", "unlisted", "private"])
-    parser.add_argument("--force", action="store_true", default=True, help="Bypass daily upload limit")
+    parser.add_argument("--force", action="store_true", default=False, help="Bypass daily upload limit")
     args = parser.parse_args()
 
     result = publish_direct(

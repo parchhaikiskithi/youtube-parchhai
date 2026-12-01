@@ -33,11 +33,34 @@ def _save(items: list[dict[str, Any]]) -> None:
     QUEUE_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def can_upload_today() -> bool:
+def uploads_today_total() -> int:
+    """Return max daily upload count across local DB, persistent story history, and live YouTube channel."""
     settings = get_settings()
     with session_scope() as session:
-        count = Repository(session).uploads_today_count()
-    return count < settings.max_daily_uploads
+        db_count = Repository(session).uploads_today_count()
+
+    hist_count = 0
+    try:
+        from app.ai.story_seed_engine import StoryHistoryRegistry
+
+        hist_count = StoryHistoryRegistry().uploads_today_count(tz_name=settings.timezone)
+    except Exception:
+        pass
+
+    yt_count = 0
+    try:
+        from app.youtube.recent_uploads import count_youtube_uploads_today
+
+        yt_count = count_youtube_uploads_today(tz_name=settings.timezone)
+    except Exception:
+        pass
+
+    return max(db_count, hist_count, yt_count)
+
+
+def can_upload_today() -> bool:
+    settings = get_settings()
+    return uploads_today_total() < settings.max_daily_uploads
 
 
 def enqueue(

@@ -58,6 +58,23 @@ class ContentPipeline:
         if self.settings.emergency_stop:
             raise RuntimeError("Emergency stop enabled")
 
+        if upload:
+            from app.youtube.upload_queue import can_upload_today
+
+            if not can_upload_today():
+                msg = (
+                    f"Daily upload limit ({self.settings.max_daily_uploads} video/day) already reached "
+                    "for today. Skipping generation and upload."
+                )
+                logger.info(msg)
+                self.notify.send("Daily upload limit reached", msg)
+                return {
+                    "status": "skipped",
+                    "upload_status": "skipped_daily_limit",
+                    "reason": msg,
+                    "steps": ["skipped_daily_limit"],
+                }
+
         job_id = self.jobs.start("generate_youtube_video", idempotency_key)
         if idempotency_key and job_id is None:
             logger.info("Job with idempotency_key %s already executed. Skipping duplicate run.", idempotency_key)

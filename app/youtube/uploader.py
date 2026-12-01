@@ -45,8 +45,10 @@ class YouTubeUploader:
         if self.settings.emergency_stop:
             raise RuntimeError("Emergency stop is enabled")
 
-        with session_scope() as session:
-            if not force and Repository(session).uploads_today_count() >= self.settings.max_daily_uploads:
+        if not force:
+            from app.youtube.upload_queue import can_upload_today
+
+            if not can_upload_today():
                 raise RuntimeError("Maximum daily uploads reached")
 
         youtube = self._youtube()
@@ -138,6 +140,17 @@ class YouTubeUploader:
             Repository(session).audit(
                 "video_uploaded", "youtube_upload", str(upload_id), {"video_id": video_id}
             )
+
+        try:
+            from app.ai.story_seed_engine import StoryHistoryRegistry
+
+            StoryHistoryRegistry().record_upload(
+                youtube_video_id=video_id,
+                title=metadata["title"][:100],
+                tz_name=self.settings.timezone,
+            )
+        except Exception as exc:
+            logger.debug("Could not record upload in StoryHistoryRegistry: %s", exc)
 
         return {
             "id": upload_id,

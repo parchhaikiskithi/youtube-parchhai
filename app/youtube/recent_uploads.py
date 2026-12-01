@@ -107,3 +107,73 @@ def infer_category_from_video(video: dict[str, Any], enabled_categories: list[st
             return cid
 
     return None
+
+
+def count_youtube_uploads_today(tz_name: str = "Asia/Kolkata") -> int:
+    """
+    Count how many videos have already been uploaded OR scheduled for today's date
+    in the given timezone on the connected YouTube channel.
+    Non-fatal: returns 0 if OAuth is unavailable, offline, or in tests.
+    """
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from googleapiclient.discovery import build
+        from app.youtube.oauth import YouTubeOAuth
+
+        oauth = YouTubeOAuth()
+        if not oauth._token_path().exists():
+            return 0
+        creds = oauth.load_credentials()
+        if not creds or creds.expired:
+            return 0
+
+        tz = ZoneInfo(tz_name)
+        today = datetime.now(tz).date()
+
+        yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
+        ch = yt.channels().list(part="contentDetails", mine=True).execute()
+        items = ch.get("items") or []
+        if not items:
+            return 0
+        uploads_id = items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
+        if not uploads_id:
+            return 0
+
+        pl = yt.playlistItems().list(
+            part="snippet",
+            playlistId=uploads_id,
+            maxResults=15,
+        ).execute()
+        video_ids = [
+            (it.get("snippet") or {}).get("resourceId", {}).get("videoId")
+            for it in (pl.get("items") or [])
+        ]
+        video_ids = [vid for vid in video_ids if vid]
+        if not video_ids:
+            return 0
+
+        vids_resp = yt.videos().list(part="snippet,status", id=",".join(video_ids)).execute()
+        count = 0
+        for v in vids_resp.get("items") or []:
+            sn = v.get("snippet") or {}
+            st = v.get("status") or {}
+            if st.get("uploadStatus") in ("deleted", "rejected"):
+                continue
+            matched_today = False
+            for raw_ts in (sn.get("publishedAt"), st.get("publishAt")):
+                if not raw_ts:
+                    continue
+                try:
+                    dt = datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+                    if dt.astimezone(tz).date() == today:
+                        matched_today = True
+                        break
+                except Exception:
+                    continue
+            if matched_today:
+                count += 1
+        return count
+    except Exception as exc:
+        logger.debug("Skipping YouTube daily upload count check: %s", exc)
+        return 0

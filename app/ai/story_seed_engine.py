@@ -245,6 +245,34 @@ class StoryHistoryRegistry:
         fp = self.fingerprint(title, synopsis)
         return fp in set(data.get("seen_fingerprints", []))
 
+    def uploads_today_count(self, tz_name: str = "Asia/Kolkata") -> int:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(tz_name)
+        today_str = datetime.now(tz).date().isoformat()
+        data = self._load()
+        uploads = data.get("daily_uploads") or []
+        return sum(1 for u in uploads if isinstance(u, dict) and u.get("date_ist") == today_str)
+
+    def record_upload(self, *, youtube_video_id: str, title: str, tz_name: str = "Asia/Kolkata") -> None:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(tz_name)
+        now_local = datetime.now(tz)
+        data = self._load()
+        uploads = list(data.get("daily_uploads") or [])
+        if not any(isinstance(u, dict) and u.get("video_id") == youtube_video_id for u in uploads):
+            uploads.append(
+                {
+                    "video_id": youtube_video_id,
+                    "title": title,
+                    "date_ist": now_local.date().isoformat(),
+                    "uploaded_at": now_local.isoformat(),
+                }
+            )
+        data["daily_uploads"] = uploads[-1000:]
+        self._save(data)
+
     def record(
         self,
         *,

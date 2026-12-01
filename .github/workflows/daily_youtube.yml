@@ -70,7 +70,7 @@ jobs:
           PUBLISH_MINUTE: 0
         run: |
           python -m app.main init-db
-          KEY="daily-$(date +%Y-%m-%d)"
+          KEY="daily-$(TZ='Asia/Kolkata' date +%Y-%m-%d)"
           python -m app.main generate --upload --idempotency-key "$KEY"
 
       - name: Run Upload Queue (9 PM Publish / Process Deferred)
