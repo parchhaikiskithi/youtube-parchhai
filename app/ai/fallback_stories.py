@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.content.categories import LEGACY_ALIASES
+from app.ai.story_seed_engine import StoryHistoryRegistry, StorySeed, pick_unique_seed
+from app.content.categories import LEGACY_ALIASES, get_category
 
 
 def _make_story(
@@ -721,14 +722,275 @@ def _paranormal_fiction_story() -> dict[str, Any]:
     )
 
 
+def synthesize_seed_story(seed: StorySeed, topic: dict[str, Any] | None = None) -> dict[str, Any]:
+    """
+    Dynamically synthesize a unique, 15-scene, QC-passing Hindi horror/mystery story
+    from a combinatorial StorySeed so no two runs ever repeat even without LLM access.
+    """
+    cat = get_category(seed.category_id)
+    lead = seed.protagonist_name
+    comp = seed.companion_name
+    ant = seed.antagonist_name
+    place = seed.setting_hi
+    place_en = seed.setting_en
+    obj = seed.catalyst_object_hi
+    obj_en = seed.catalyst_object_en
+    weather = seed.time_weather_hi
+    weather_en = seed.time_weather_en
+
+    short_place = place.split(" का ")[0].split(" की ")[0].split(" के ")[0].strip()
+    short_obj = obj.split(" और ")[0].strip()
+    obj_noun = short_obj.split()[-1] if short_obj.split() else "सुराग"
+    obj_second = obj.split(" और ")[1].strip() if " और " in obj else obj_noun
+    weather_word = weather.split()[0] if weather.split() else "अमावस्या"
+    title_templates = [
+        f"{short_place}: {lead} और {obj_noun} का रहस्य",
+        f"{lead} की खौफ़नाक रात: {short_place} का {obj_noun} रहस्य",
+        f"{ant} का काला जाल: {short_place} में {comp} का रहस्य",
+        f"{weather_word} की रात: {short_place} में {lead} का रहस्य",
+        f"{lead} बनाम {ant}: {short_place} के {obj_noun} का रहस्य",
+        f"{comp} की चीख: {short_place} से मिला {obj_noun} रहस्य",
+    ]
+    raw_topic_title = (topic or {}).get("main_topic") or ""
+    if raw_topic_title and "रहस्य" in raw_topic_title and lead in raw_topic_title:
+        title = raw_topic_title
+    else:
+        hist = StoryHistoryRegistry()
+        idx_hash = sum(ord(ch) for ch in seed.seed_id)
+        title = title_templates[idx_hash % len(title_templates)]
+        for offset in range(len(title_templates)):
+            cand = title_templates[(idx_hash + offset) % len(title_templates)]
+            if not hist.is_duplicate(cand, ""):
+                title = cand
+                break
+
+    chars = [
+        {
+            "name": lead,
+            "gender": seed.protagonist_gender,
+            "age_group": "28 years old",
+            "description": seed.protagonist_appearance_en,
+            "voice_id_hint": "hi_IN-pratham-medium" if seed.protagonist_gender == "male" else "hi_IN-priyamvada-medium",
+        },
+        {
+            "name": comp,
+            "gender": seed.companion_gender,
+            "age_group": "27 years old",
+            "description": seed.companion_appearance_en,
+            "voice_id_hint": "hi_IN-pratham-medium" if seed.companion_gender == "male" else "hi_IN-priyamvada-medium",
+        },
+    ]
+    refs = [
+        {
+            "name": lead,
+            "gender": seed.protagonist_gender,
+            "age_group": "28 years old",
+            "physical_appearance": seed.protagonist_appearance_en,
+            "signature_attire": seed.protagonist_appearance_en,
+            "personality": "Observant, courageous, sharp under pressure",
+        },
+        {
+            "name": comp,
+            "gender": seed.companion_gender,
+            "age_group": "27 years old",
+            "physical_appearance": seed.companion_appearance_en,
+            "signature_attire": seed.companion_appearance_en,
+            "personality": "Analytical, loyal, attentive to hidden clues",
+        },
+        {
+            "name": ant,
+            "gender": "male",
+            "age_group": "52 years old",
+            "physical_appearance": "Stern weathered Indian man, sharp narrow eyes, greying hair",
+            "signature_attire": "Beige safari suit, heavy wristwatch",
+            "personality": "Calculating, secretive, desperate to bury the past",
+        },
+    ]
+
+    lg = seed.protagonist_gender
+    cg = seed.companion_gender
+
+    scene_specs = [
+        (
+            "opening_hook", "horror", [lead, comp],
+            f"{weather_en}, outside {place_en}, {seed.protagonist_appearance_en} holding flashlight beam on cracked stone entrance",
+            f"{weather} में {place} के मुख्य प्रवेश द्वार से अचानक लाल रोशनी और धातु के टकराने की तेज़ आवाज़ गूँज उठी। {seed.protagonist_role_hi} {lead} जैसे ही अपने साथी {comp} के साथ भीतर दाखिल हुआ, सामने के गलियारे का तापमान एकदम बर्फ जैसा गिर गया। प्रवेश पथ की गीली मिट्टी पर किसी भारी बूट्स के ताज़ा पदचिह्न साफ़ दिखाई दे रहे थे, मानो कुछ ही मिनट पहले कोई अंदर भागा हो।",
+            [(lead, "टॉर्च की रोशनी ज़मीन पर डालते हुए सतर्क स्वर में", f"{comp}, फर्श पर देखो... यहाँ किसी के अभी-अभी अंदर भागने के ताज़ा चिह्न बने हुए हैं!"), (comp, "घबराकर पीछे मुड़ते हुए", f"लेकिन बाहर का मुख्य फाटक तो वर्षों से बंद पड़ा था {lead}, फिर भीतर कौन गया?")],
+            "thunder, eerie wind, creaking iron gate",
+        ),
+        (
+            "character_intro", "suspense", [lead, comp],
+            f"Interior entrance hall of {place_en}, dusty pillars, {seed.companion_appearance_en} inspecting old wooden desk",
+            f"भीतरी दालान में पहुँचते ही दोनों ने पुरानी मेज़ पर रखा {obj} देखा, जो धूल भरी जगह के बावजूद बिल्कुल साफ चमक रहा था। {seed.companion_role_hi} {comp} ने अपनी जेब से पुराने केस की अधूरी रिपोर्ट निकाली, जिसमें ठीक इसी {cat.name_hi} से जुड़ी बीस साल पुरानी अनसुलझी घटना का ज़िक्र दर्ज था। दीवार पर लगी पीतल की पट्टिका पर किसी ने ताज़ा कोयले से आधी रात की चेतावनी लिख रखी थी।",
+            [(comp, "दस्तावेज़ की फाइल पलटते हुए", f"{lead}, इसी स्थान से बीस साल पहले कई गवाह अचानक लापता हो गए थे।"), (lead, "मेज़ के पास झुकते हुए गंभीरता से", f"लगता है यह {short_obj} हमें सीधे उस अनसुलझे कांड की जड़ तक ले जाएगा।")],
+            "footsteps on stone, paper rustling",
+        ),
+        (
+            "first_strange_incident", "horror", [lead, comp],
+            f"Close-up of {obj_en} inside dimly lit {place_en} as shadows lengthen unnaturally across dusty wall",
+            f"अचानक कोने में रखी पुरानी दीवार घड़ी उल्टी दिशा में टिक-टिक करने लगी और खिड़की के पास रखी मोमबत्तियाँ बिना माचिस के नीली लौ में भड़क उठीं। तभी {lead} के हाथ में पकड़े उस अनोखे {obj_noun} से हल्की कंपन हुई और पास वाली अलमारी का पल्ला अपने आप खुल गया। अलमारी के भीतर से एक ठंडा झोंका बाहर आया जिसमें गंधक और पुरानी राख की तेज़ महक घुली हुई थी।",
+            [(comp, "पीछे हटते हुए हैरानी से", f"{lead}, हवा में अजीब सी ठंडक बढ़ गई है... जैसे कोई हमारे बिल्कुल करीब खड़ा हो!"), (lead, "टॉर्च ऊपर उठाते हुए", f"शांत रहो {comp}, कैमरा चालू रखो ताकि हर हरकत सबूत के तौर पर दर्ज हो सके।")],
+            "clock ticking backwards, eerie fire whoosh",
+        ),
+        (
+            "suspense_development", "suspense", [lead, comp],
+            f"Hidden stone recess behind carved wooden shelf in {place_en}, {seed.protagonist_appearance_en} pulling out aged metal box",
+            f"अलमारी की पिछली पट्टी पर उँगलियों से दस्तक देते ही {lead} को अंदर से खोखली गूँज सुनाई दी और एक गुप्त आला खुल गया। आले के भीतर कपड़े में लिपटा पुराना लेज़र बहीखाता और एक पुराना पहचान पत्र रखा हुआ था, जिस पर तारीख वर्षों पहले की थी। पन्ने पलटने पर दोनों की नज़र उस हस्ताक्षर पर टिक गई जो इलाके के प्रतिष्ठित व्यक्ति {ant} का था।",
+            [(lead, "पन्ने की तरफ उंगली दिखाते हुए", f"इस पुराने बहीखाते पर तो {ant} के दस्तखत हैं, जिन्होंने कल हमें यहाँ आने से मना किया था!"), (comp, "नोटबुक में तारीख लिखते हुए", f"वही {seed.antagonist_role_hi} जो सबसे ज़्यादा इस जगह को शापित बताकर डराते हैं!")],
+            "wood scraping, old paper turning",
+        ),
+        (
+            "suspense_development", "horror", [lead, comp],
+            f"Long dark staircase inside {place_en} with flickering amber lantern and looming shadow on cracked plaster wall",
+            f"सीढ़ियों के ऊपर वाली मंज़िल से किसी भारी लकड़ी की मेज़ घसीटे जाने और दबी हुई सिसकी की आवाज़ नीचे तैरती आई। {comp} ने टॉर्च ऊपर घुमाई तो रेलिंग के पार एक लंबा काला साया तेज़ी से दाहिने गलियारे की तरफ सरकता दिखाई दिया। दोनों ने सावधानी से सीढ़ियाँ चढ़नी शुरू कीं तो हर कदम पर पुराने तख्ते ज़ोर से चरमरा उठे।",
+            [(comp, "ऊपर की ओर इशारा करते हुए धीमे स्वर में", f"देखो {lead}, रेलिंग के पास कोई अंधेरे में छिपकर हमें ऊपर से देख रहा है!"), (lead, "कदम बढ़ाते हुए निश्चय से", f"आज जब तक पूरे सच से पर्दा नहीं उठता, हम नीचे वापस नहीं उतरेंगे।")],
+            "creaking floorboards, distant weeping echo",
+        ),
+        (
+            "suspense_development", "suspense", [lead, comp],
+            f"Upper corridor heavy chained door in {place_en} with red scratches and glowing lantern light",
+            f"ऊपरी गलियारे के अंत में एक भारी लकड़ी का दरवाज़ा मोटी जंजीरों से बाहर की तरफ से जकड़ा हुआ था। दरवाज़े की चौखट पर लाल रंग के अजीब चिह्न उकेरे गए थे, लेकिन कुंडी के पास के लोहे पर हाल ही में तेल डाले जाने की चमक साफ़ दिख रही थी। इससे साबित हो गया कि कोई जीवित व्यक्ति यहाँ नियमित रूप से आता-जाता रहा है।",
+            [(lead, "कुंडी की चमक पर टॉर्च डालते हुए", f"भूत-प्रेत कुंडी पर मशीन का तेल नहीं लगाते {comp}, कोई इंसान इस कमरे को बाहर से बंद रखता है!"), (comp, "दरवाज़े के नीचे देखते हुए", f"चौखट के पास किसी ने छोटे चमड़े के थैले का टुकड़ा गिरा दिया है।")],
+            "iron chains clinking, cold wind whistle",
+        ),
+        (
+            "major_revelation", "suspense", [lead, comp],
+            f"Secret desk drawer revealing {obj_en} matching old regional archive ledger inside {place_en}",
+            f"बगल के छोटे कक्ष की मेज़ खँगालने पर {lead} को उस {obj_noun} का दूसरा अधूरा हिस्सा मिला, जिसमें दो दशक पहले की ज़मीन और गवाहों के असली बयान छुपे थे। उस दस्तावेज़ से स्पष्ट हुआ कि {ant} ने पैतृक संपत्ति और पुराना खज़ाना हड़पने के लिए निर्दोष गवाहों को इसी तहखाने में कैद कर अफ़वाह फैलाई थी। डर का यह पूरा माहौल असली अपराध को छुपाने के लिए रचा गया एक सोचा-समझा जाल था।",
+            [(lead, "गहरे आक्रोश और हैरानी में", f"{comp}, इस कागज़ में साफ लिखा है कि {ant} ने ही पूरे परिवार को झूठे केस में फँसाया था!"), (comp, "कैमरे से हर पन्ने की छवि खींचते हुए", "यह सबूत अदालत में पूरे पुराने षड्यंत्र को एक झटके में खत्म कर देगा।")],
+            "camera shutter clicks, heavy thunder",
+        ),
+        (
+            "suspense_development", "horror", [lead, comp, ant],
+            f"Shadowy corridor confrontation inside {place_en}, older man {ant} blocking stairway with heavy iron rod",
+            f"अभी दोनों दस्तावेज़ समेट ही रहे थे कि मुख्य सीढ़ी पर भारी बूट्स की धमक सुनाई दी और गलियारे की बत्तियाँ एक-एक करके बुझने लगीं। सामने हाथ में लोहे की रॉड लिए {ant} खड़ा था, जिसकी आँखों में पकड़े जाने का खौफ़ और गुस्सा साफ़ चमक रहा था। उसने आगे बढ़कर बाहर निकलने का रास्ता रोक लिया और मेज़ पर रखे सारे कागज़ वापस माँगने लगा।",
+            [(ant, "कठोर और क्रूर आवाज़ में धमकाते हुए", f"वो सारा सामान और सबूत यहीं मेज़ पर रख दो {lead}, वरना आज रात तुम दोनों बाहर नहीं जा पाओगे!"), (lead, "सामान पीछे छुपाते हुए निडरता से", f"आपका पुराना नाटक खत्म हो चुका है {ant}, थाने तक हमारी लोकेशन पहुँच चुकी है!")],
+            "heavy footsteps, metal rod scraping stone",
+        ),
+        (
+            "suspense_development", "suspense", [lead, comp, ant],
+            f"Dynamic struggle in misty corridor of {place_en}, {lead} dodging iron rod and disarming {ant}",
+            f"{ant} ने पूरी ताक़त से लोहे की रॉड घुमाकर हमला किया, लेकिन {lead} ने फुर्ती से झुककर वार खाली कर दिया। अगले ही पल {lead} ने उनकी कलाई पकड़कर रॉड दूर गिरा दी, जो खनखनाहट के साथ पत्थर के फर्श पर दूर जा फिसली। अपना बचाव टूटते देख {ant} लड़खड़ाकर दीवार से टकराए और घबराकर पीछे की तरफ भागने लगे।",
+            [(comp, "रिकॉर्डिंग चालू रखते हुए आगे आकर", f"हमने आपकी पूरी धमकी और हमला कैमरे में कैद कर लिया है {ant}, अब भागने का कोई रास्ता नहीं!"), (ant, "घबराकर हाँफते हुए", f"तुम कुछ नहीं जानते... उस बंद कमरे के पीछे क्या छुपा है, वह मुझे कभी चैन से जीने नहीं देगा!")],
+            "body scuffle thud, metal rod clatter",
+        ),
+        (
+            "climax", "horror", [lead, comp, ant],
+            f"Locked heavy wooden door bursting open into freezing blue mist inside {place_en}, exposing hidden underground vault",
+            f"उसी क्षण तेज़ हवा के दबाव से बंद पड़े कमरे की पुरानी जंजीर खिसक गई और भारी लकड़ी का दरवाज़ा भीतर की ओर खुल गया। अंदर एक छोटा भूमिगत तहखाना बना हुआ था, जहाँ से सालों पुरानी जहरीली सीलन और चमगादड़ों का झुंड बाहर निकल पड़ा। कमरे के केंद्र में वही प्राचीन तिजोरी खुली पड़ी थी जिसके भीतर असली मालिकों के नाम की वसीयत और कीमती सामग्री सुरक्षित रखी हुई थी।",
+            [(comp, "अंदर रोशनी डालते हुए चौंककर", f"{lead}, यहाँ कोई भूत नहीं है... यह तो असली माल छुपाने के लिए बनाया गया गुप्त तहखाना है!"), (ant, "घुटनों पर गिरकर सच कबूलते हुए", "हाँ! मैंने ही भूत की कहानियाँ गढ़ी थीं ताकि बीस साल तक कोई इस दरवाज़े को खोलने की हिम्मत न करे।")],
+            "heavy door creaking open, rushing wind",
+        ),
+        (
+            "shocking_twist", "suspense", [lead, comp, ant],
+            f"{lead} examining hidden inner engraving on {obj_en} linking {seed.twist_hook_hi[:40]}",
+            f"तभी {lead} ने उस रहस्यमयी {obj_noun} को रोशनी के सामने घुमाया, तो उसके निचले हिस्से पर खुदे एक गुप्त चिह्न और पारिवारिक नाम को देखकर सबके होश उड़ गए। {seed.twist_hook_hi} बीस साल पहले जिस गवाह के बारे में सबको लगा था कि वह खत्म हो चुका है, उसी ने चुपचाप ये सारे सुराग {lead} तक पहुँचाए थे ताकि सही वक़्त पर सच सामने आ सके।",
+            [(lead, "गहरी साँस लेकर सच्चाई बताते हुए", f"इस कीमती {obj_noun} पर खुदा यह निशान बताता है कि पूरा सच शुरू से ही हमारे सामने था।"), (comp, "अविश्वास से सिर हिलाते हुए", f"दो दशक बाद आज जाकर इस पूरे {cat.name_hi} के रहस्य की आखिरी कड़ी जुड़ पाई है।")],
+            "dramatic low chord, metallic chime",
+        ),
+        (
+            "suspense_development", "suspense", [lead, comp, ant],
+            f"Local police jeeps arriving outside {place_en} in pre-dawn mist with flashing red and blue lights",
+            f"भोर से ठीक पहले बाहर से सरकारी गश्ती गाड़ियों के सायरन की आवाज़ गूँज उठी और दो वरिष्ठ अधिकारी टॉर्च लिए गलियारे में पहुँच गए। {lead} ने वह {obj_second}, लेज़र बहीखाता और {comp} की वीडियो रिकॉर्डिंग कानून के रखवालों के सुपुर्द कर दी। पुलिस ने तुरंत {ant} को हथकड़ी लगाकर हिरासत में ले लिया और गुप्त तहखाने को आधिकारिक तौर पर सील कर दिया।",
+            [(lead, "दस्तावेज़ अफसर को सौंपते हुए", f"इंस्पेक्टर साहब, यह रहा पुराने धोखे, हमले और गुप्त तहखाने का पूरा पुख्ता सबूत।"), (comp, "कैमरा सुरक्षित रखते हुए", f"आखिरकार आज इस जगह को बरसों पुराना इंसाफ़ मिल ही गया {lead}।")],
+            "police siren, handcuffs locking, radio chatter",
+        ),
+        (
+            "meaningful_ending", "suspense", [lead, comp],
+            f"Golden sunrise rays penetrating dusty arches of {place_en}, {lead} and {comp} walking out peacefully",
+            f"सुबह के पाँच बजे जब सूरज की सुनहरी किरणें {place} के मेहराबों पर फैलीं, तो रात भर का सारा खौफ़ और धुंध छँट चुका था। बरसों से फैलाया गया अंधविश्वास का पर्दा पूरी तरह उठ चुका था और असली वारिसों को उनकी धरोहर वापस मिल गई। बाहर की ताज़ा हवा में अब न कोई डरावना साया था और न ही कोई अनसुलझा डर।",
+            [(lead, "मुस्कुराते हुए बाहर कदम रखते हुए", f"सच्चाई चाहे जितने बरस अंधेरे में बंद रहे {comp}, आखिरकार उजाले में आ ही जाती है।"), (comp, "सुकून भरी मुस्कान के साथ", f"और अब यहाँ के लोग बिना किसी झूठे खौफ़ के चैन से रह सकेंगे।")],
+            "morning birds chirping, warm breeze",
+        ),
+        (
+            "meaningful_ending", "suspense", [lead, comp],
+            f"Clean sunlit archival desk showing recovered {obj_en} beside closed solved case dossier",
+            f"शहर लौटकर {lead} और {comp} ने इस पूरे मामले की सच्ची रिपोर्ट प्रकाशित की, जिसने पूरे क्षेत्र के लोगों की आँखें खोल दीं। स्थानीय प्रशासन ने उस पुरानी संपत्ति को सुरक्षित स्मारक घोषित कर दिया और अदालत ने {ant} को उसके अपराधों की कड़ी सज़ा सुनाई।",
+            [(comp, "अखबार की नई प्रति मेज़ पर रखते हुए", "इस रिपोर्ट ने साबित कर दिया कि हर खौफ़नाक अफवाह के पीछे कोई ठोस वजह होती है।"), (lead, "कलम रखते हुए शांत स्वर में", "डर हमेशा अज्ञान से पैदा होता है, और सही जाँच से ही खत्म होता है।")],
+            "gentle acoustic guitar, soft page flip",
+        ),
+        (
+            "meaningful_ending", "suspense", [lead],
+            f"Wide peaceful dawn view of {place_en} bathed in warm golden light with clear sky",
+            f"{place} का वह बरसों पुराना रहस्य हमेशा के लिए सुलझ चुका था और परछाई किसकी थी की इस अनोखी दास्तान ने सभी को सत्य और साहस का महत्व समझाया। जहाँ कभी रात होते ही सन्नाटा और डर पसरता था, वहाँ अब उजाले और विश्वास की नई सुबह चमक रही थी।",
+            [(lead, "क्षितिज की ओर देखते हुए निष्कर्ष देते हुए", "अतीत के गुनाहों को कितना भी दफ़न किया जाए, सच्चाई की परछाई गुनहगार को कभी नहीं छोड़ती।")],
+            "warm cinematic outro music",
+        ),
+    ]
+
+    scenes = [
+        {
+            "scene_number": idx + 1,
+            "story_beat": sp[0],
+            "duration_estimate_sec": 42,
+            "visual_description": sp[3],
+            "image_prompt": sp[3] + ", photorealistic 35mm Indian horror cinema, 8k",
+            "narration": sp[4],
+            "dialogue": [
+                {
+                    "character": d[0],
+                    "acting_instruction": d[1],
+                    "line": d[2],
+                    "gender": (
+                        seed.companion_gender if d[0] == comp
+                        else ("male" if d[0] == ant else seed.protagonist_gender)
+                    ),
+                }
+                for d in sp[5]
+            ],
+            "mood": sp[1],
+            "characters_present": sp[2],
+            "sfx_hint": sp[6],
+        }
+        for idx, sp in enumerate(scene_specs)
+    ]
+
+    headline = f"{short_place[:18]} का रहस्य!"
+    if len(headline.split()) > 5:
+        headline = " ".join(headline.split()[:4]) + "!"
+
+    story = _make_story(
+        category_id=seed.category_id,
+        title=title,
+        synopsis=f"{weather} में {place} से मिला {obj} {lead} और {comp} को {ant} के बीस साल पुराने खौफ़नाक षड्यंत्र तक ले जाता है।",
+        characters=chars,
+        character_references=refs,
+        scenes=scenes,
+        ending=f"{place} के गुप्त तहखाने से वह {obj_noun} और असली दस्तावेज़ बरामद हुए; पुलिस ने {ant} को गिरफ्तार कर बरसों पुराना रहस्य हमेशा के लिए सुलझा दिया।",
+        conclusion_moral="अतीत के गुनाहों को चाहे कितनी भी गहरी खामोशी में दफ़न कर दिया जाए, सच्चाई की परछाई गुनहगार को कभी बख्शती नहीं है।",
+        thumbnail={
+            "headline": headline,
+            "visual_concept": f"Shocked {seed.protagonist_appearance_en} holding {obj_en} at {place_en} while dark figure lurks behind",
+            "image_prompt": (
+                f"Ultra-realistic cinematic Bollywood horror movie poster, 35mm film still, "
+                f"shocked {seed.protagonist_appearance_en} holding {obj_en} in trembling hands, "
+                f"menacing dark silhouette in background of {place_en} during {weather_en}, "
+                f"high contrast chiaroscuro lighting, 8k, NO TEXT NO WATERMARK"
+            ),
+        },
+    )
+    story["story_seed_id"] = seed.seed_id
+    return story
+
+
 def build_category_fallback_story(
     category_id: str,
     topic: dict[str, Any] | None = None,
     *,
     default_haveli_builder=None,
 ) -> dict[str, Any]:
-    """Return a rich, non-repeating 15-scene Hindi story tailored specifically to category_id."""
+    """Return a rich, non-repeating 15-scene Hindi story tailored specifically to category_id & seed."""
     cid = LEGACY_ALIASES.get(category_id, category_id)
+
+    # Prefer unique combinatorial seed synthesis whenever topic carries a story_seed
+    seed_dict = (topic or {}).get("story_seed")
+    if isinstance(seed_dict, dict) and seed_dict.get("seed_id"):
+        try:
+            seed = StorySeed(**seed_dict)
+            return synthesize_seed_story(seed, topic)
+        except Exception:
+            pass
+
     builders = {
         "witch_ghost": _witch_ghost_story,
         "mysterious_village": _mysterious_village_story,
@@ -738,18 +1000,20 @@ def build_category_fallback_story(
         "shocking_twist_horror": _shocking_twist_story,
         "paranormal_fiction": _paranormal_fiction_story,
     }
+    history = StoryHistoryRegistry()
     if cid in builders:
         story = builders[cid]()
-        story["content_category_id"] = cid
-        return story
+        if not history.is_duplicate(story.get("title", ""), story.get("synopsis", "")):
+            story["content_category_id"] = cid
+            return story
+        # Static template was already generated before — synthesize a brand-new unique one!
+        return synthesize_seed_story(pick_unique_seed(cid, history=history), topic)
 
     # haunted_haveli or explicit fallback
     if default_haveli_builder is not None:
         story = default_haveli_builder(topic or {})
-        story["content_category_id"] = "haunted_haveli"
-        return story
+        if not history.is_duplicate(story.get("title", ""), story.get("synopsis", "")):
+            story["content_category_id"] = "haunted_haveli"
+            return story
 
-    # Safe fallback if called standalone without default builder
-    story = _paranormal_fiction_story()
-    story["content_category_id"] = cid
-    return story
+    return synthesize_seed_story(pick_unique_seed(cid, history=history), topic)

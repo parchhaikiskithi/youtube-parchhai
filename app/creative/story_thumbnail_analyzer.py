@@ -212,34 +212,52 @@ Return JSON matching schema:
         return prompt[:3800]
 
     def _procedural_fallback(self, story: dict[str, Any], category_id: str) -> dict[str, Any]:
-        """High-grade procedural concept when LLM is unavailable."""
-        title = (story.get("title") or "सच्चाई का खुलासा").split("|")[0].strip()
+        """High-grade procedural concept when LLM is unavailable, tailored to actual story scenes."""
         chars = story.get("characters") or story.get("character_references") or []
         first_char = chars[0] if chars else {}
         name = first_char.get("name", "नायक")
-        desc = first_char.get("description", "Indian youth with intense eyes")
+        desc = first_char.get("description") or first_char.get("physical_appearance") or "Indian protagonist with intense shocked eyes"
+
+        scenes = story.get("scenes") or []
+        climax_idx = min(len(scenes) - 1, max(0, int(len(scenes) * 0.65))) if scenes else 0
+        peak_scene = scenes[climax_idx] if scenes else {}
+        thumb_meta = story.get("thumbnail") if isinstance(story.get("thumbnail"), dict) else {}
+        research = story.get("research") if isinstance(story.get("research"), dict) else {}
+        seed = research.get("story_seed") if isinstance(research.get("story_seed"), dict) else {}
+
+        focal_moment = (
+            thumb_meta.get("visual_concept")
+            or peak_scene.get("visual_description")
+            or "Main character discovering the shocking hidden truth"
+        )
+        env_bg = (
+            seed.get("setting_en")
+            or peak_scene.get("visual_description")
+            or "atmospheric Indian location at stormy night"
+        )
+        key_obj = seed.get("catalyst_object_en") or "mysterious revealing artifact"
 
         from app.creative.hindi_thumbnail_copy import derive_story_curiosity_hook
 
         hook = derive_story_curiosity_hook(story)
 
         return {
-            "best_scene_number": 1,
-            "focal_moment_en": "Main character discovering the shocking hidden truth",
+            "best_scene_number": peak_scene.get("scene_number", 1),
+            "focal_moment_en": focal_moment[:200],
             "genre_style": category_id,
             "lead_character": {
                 "name": name,
                 "position": "left foreground",
                 "facial_expression": "wide shocked eyes and intense emotional expression",
-                "pose_action": "holding a key story object in trembling hands",
+                "pose_action": f"holding {key_obj} in trembling hands",
                 "appearance_en": desc,
             },
             "supporting_element": {
-                "description": "dark shadowy figure looming in the background doorway",
+                "description": "ominous shadowy figure looming in background mist",
                 "position": "right background",
             },
-            "key_story_object": "crucial revealing clue",
-            "environment_background": "atmospheric Indian location at stormy night",
+            "key_story_object": key_obj,
+            "environment_background": env_bg[:200],
             "camera_framing": "cinematic medium close-up, 35mm film still, shallow depth of field",
             "hindi_headline": hook,
             "hindi_suspense": "",

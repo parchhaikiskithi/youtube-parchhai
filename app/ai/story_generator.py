@@ -205,6 +205,17 @@ class StoryGenerator:
 
     def generate(self, req: StoryGenerationRequest) -> dict[str, Any]:
         topic = req.topic_research or self.topics.suggest_topic(req.language, req.genre, req.is_short)
+        from app.ai.story_seed_engine import StoryHistoryRegistry, StorySeed, pick_unique_seed
+
+        history = StoryHistoryRegistry()
+        seed_dict = topic.get("story_seed") if isinstance(topic, dict) else None
+        if isinstance(seed_dict, dict) and seed_dict.get("seed_id"):
+            seed = StorySeed(**seed_dict)
+        else:
+            seed = pick_unique_seed(req.category_id, history=history)
+            if isinstance(topic, dict):
+                topic = {**topic, "story_seed": seed.to_dict()}
+
         lessons = self._lessons_block()
         category = get_category(req.category_id)
         cat_block = category_story_block(category)
@@ -258,6 +269,15 @@ Visual style hint: {req.visual_style or category.visual_style}
 
 Topic research:
 {topic}
+
+UNIQUE STORY UNIVERSE SEED (MUST USE THIS SETTING, CHARACTERS & OBJECT — DO NOT DEFAULT TO राघव/माया OR OLD STORIES):
+- Setting: {seed.setting_hi} ({seed.setting_en})
+- Lead Character: {seed.protagonist_name} ({seed.protagonist_role_hi})
+- Companion: {seed.companion_name} ({seed.companion_role_hi})
+- Antagonist/Suspect: {seed.antagonist_name} ({seed.antagonist_role_hi})
+- Key Catalyst Object: {seed.catalyst_object_hi}
+- Weather/Time: {seed.time_weather_hi}
+- Twist Direction: {seed.twist_hook_hi}
 
 MASTER STORY BLUEPRINT (Follow this exact plot and cause-and-effect progression):
 {json.dumps(blueprint.to_dict(), ensure_ascii=False, indent=2)}
@@ -346,6 +366,18 @@ Schema:
 
         # Final absolute guarantee: Zero-repetition pass on sentences, dialogues, and visual prompts
         story = self.repetition_detector.deduplicate_story(story)
+
+        # Ensure generated title & concept never repeat past stories or YouTube uploads
+        if history.is_duplicate(story.get("title", ""), story.get("synopsis", "")):
+            short_place = seed.setting_hi.split(" का ")[0].split(" की ")[0].strip()
+            short_obj = seed.catalyst_object_hi.split(" और ")[0].strip()
+            story["title"] = f"{short_place} का नया रहस्य: {short_obj}"
+        history.record(
+            title=story.get("title", "Untitled"),
+            category_id=req.category_id,
+            synopsis=story.get("synopsis", ""),
+            seed_id=seed.seed_id,
+        )
 
         story["quality_report"] = audit_report.to_dict()
         story["quality_score"] = audit_report.total_score

@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any
 
 from app.ai.providers import LLMRouter
+from app.ai.story_seed_engine import StoryHistoryRegistry, StorySeed, pick_unique_seed
 from app.content.categories import CATEGORIES, get_category
 from app.content.category_config import load_category_config
 from app.database import Repository, session_scope
@@ -115,7 +116,7 @@ class CategorySelector:
 
     def _recent_youtube_uploads(self) -> list[dict[str, str]]:
         if self._yt_uploads_cache is None:
-            self._yt_uploads_cache = fetch_recent_youtube_uploads(12)
+            self._yt_uploads_cache = fetch_recent_youtube_uploads(100)
         return self._yt_uploads_cache
 
     def _recent_category_history(self, enabled: list[str], limit: int = 12) -> tuple[Counter[str], list[str]]:
@@ -288,6 +289,13 @@ class CategorySelector:
             if t and t not in recent_topics:
                 recent_topics.append(t)
 
+        history = StoryHistoryRegistry()
+        for t in history.known_titles():
+            if t and t not in recent_topics:
+                recent_topics.append(t)
+
+        seed = pick_unique_seed(category_id, external_titles=recent_topics, history=history)
+
         lessons: list[str] = []
         with session_scope() as session:
             for row in Repository(session).get_recent_lessons(10):
@@ -297,6 +305,15 @@ class CategorySelector:
 Category: {category_id} ({get_category(category_id).name_hi})
 Genre: {genre}
 Format: {"Short 30-60s" if is_short else "Long-form Hindi horror story video (10-15 min)"}
+
+MANDATORY UNIQUE STORY SEED (DO NOT REUSE GENERIC CHARACTERS LIKE राघव/माया OR REPEAT PAST STORIES):
+- Setting: {seed.setting_hi}
+- Lead Character: {seed.protagonist_name} ({seed.protagonist_role_hi})
+- Companion: {seed.companion_name} ({seed.companion_role_hi})
+- Suspect/Antagonist: {seed.antagonist_name} ({seed.antagonist_role_hi})
+- Catalyst Clue Object: {seed.catalyst_object_hi}
+- Weather/Time: {seed.time_weather_hi}
+- Twist Direction: {seed.twist_hook_hi}
 
 STRICT PROHIBITION - REJECT FORBIDDEN CONCEPTS:
 - NO romantic love stories without a horror/mystery plot.
@@ -340,20 +357,28 @@ JSON only:
                 system="You are an elite Indian story creator and YouTube retention specialist. Output valid JSON only. 100% original, unpredictable concepts only.",
                 json_mode=True,
             )
-            return self.llm.parse_json(response.text)
+            parsed = self.llm.parse_json(response.text)
+            if history.is_duplicate(parsed.get("main_topic", ""), parsed.get("conflict_and_stakes", ""), external_titles=recent_topics):
+                parsed["main_topic"] = f"{seed.setting_hi} का रहस्य: {parsed.get('main_topic', seed.catalyst_object_hi)}"
+            parsed["story_seed"] = seed.to_dict()
+            return parsed
         except Exception as exc:
             logger.warning("Topic research LLM failed: %s. Using category fallback topic.", exc)
             cat_hi = get_category(category_id).name_hi
-            pool = _FALLBACK_TOPICS_BY_CATEGORY.get(category_id) or _FALLBACK_TOPICS_BY_CATEGORY["haunted_haveli"]
-            chosen = pool[date.today().toordinal() % len(pool)]
+            short_place = seed.setting_hi.split(" का ")[0].split(" की ")[0]
+            short_obj = seed.catalyst_object_hi.split(" और ")[0]
+            unique_title = topic_hint or f"{short_place} का अनसुलझा रहस्य: {short_obj}"
+            if history.is_duplicate(unique_title, "", external_titles=recent_topics):
+                unique_title = f"{seed.protagonist_name} और {short_place} का रहस्य: {short_obj}"
             return {
-                "main_topic": topic_hint or chosen["main_topic"],
-                "audience_hook": chosen["audience_hook"],
-                "conflict_and_stakes": chosen["conflict_and_stakes"],
-                "planned_twist": chosen["planned_twist"],
+                "main_topic": unique_title,
+                "audience_hook": f"{seed.time_weather_hi} में {seed.setting_hi} से अचानक {short_obj} की रहस्यमयी गूँज सुनाई दी...",
+                "conflict_and_stakes": f"{seed.protagonist_name} और {seed.companion_name} के सामने {seed.antagonist_name} से जुड़ा खतरनाक सच खुलता है।",
+                "planned_twist": seed.twist_hook_hi,
                 "search_intent": f"{cat_hi} रहस्य और रोमांच की अनसुलझी घटना",
-                "suggested_keywords": [cat_hi, "hindi horror story", "परछाई किसकी थी", "kahaniya"],
+                "suggested_keywords": [cat_hi, short_place, "hindi horror story", "परछाई किसकी थी", "kahaniya"],
                 "competition_note": "Original cinematic narrative",
-                "uniqueness_note": "Deep suspense plot",
+                "uniqueness_note": f"Unique combinatorial seed {seed.seed_id}",
                 "content_gap": "Cinematic twists",
+                "story_seed": seed.to_dict(),
             }

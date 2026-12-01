@@ -124,3 +124,51 @@ def test_fallback_thumbnail_art_differs_across_categories(tmp_path: Path):
         assert p.exists()
         hashes.add(p.read_bytes())
     assert len(hashes) == len(CATEGORIES)
+
+
+def test_200_consecutive_stories_never_repeat_and_pass_audit(tmp_path: Path):
+    from app.ai.fallback_stories import synthesize_seed_story
+    from app.ai.story_seed_engine import StoryHistoryRegistry, pick_unique_seed
+    from app.creative.story_thumbnail_analyzer import StoryThumbnailAnalyzer
+
+    mock_llm = MagicMock()
+    mock_llm.complete.side_effect = RuntimeError("offline")
+    auditor = StoryQualityAuditor(llm=mock_llm)
+    analyzer = StoryThumbnailAnalyzer(llm=mock_llm)
+    history = StoryHistoryRegistry(path=tmp_path / "story_history.json")
+
+    titles: set[str] = set()
+    seed_ids: set[str] = set()
+    cat_list = list(CATEGORIES.keys())
+
+    with patch("app.ai.fallback_stories.StoryHistoryRegistry", return_value=history):
+        for i in range(200):
+            cid = cat_list[i % len(cat_list)]
+            seed = pick_unique_seed(cid, history=history)
+            assert seed.seed_id not in seed_ids, f"Repeated seed_id at iteration {i}: {seed.seed_id}"
+            seed_ids.add(seed.seed_id)
+
+            story = synthesize_seed_story(seed)
+            assert not history.is_duplicate(story["title"], story["synopsis"]), f"Duplicate detected at {i}: {story['title']}"
+            assert story["title"] not in titles
+            titles.add(story["title"])
+
+            history.record(
+                title=story["title"],
+                category_id=cid,
+                synopsis=story["synopsis"],
+                seed_id=seed.seed_id,
+            )
+
+            # Spot-check full quality audit + story-matched thumbnail concept on first 16 runs (2 full category cycles)
+            if i < 16:
+                rep = auditor.audit(story)
+                assert rep.passed is True, f"Iter {i} ({cid}) failed: {rep.critical_issues}"
+                assert rep.total_score >= 85
+                assert rep.repetition_penalty == 0
+                assert rep.vague_penalty == 0
+
+                thumb_plan = analyzer.analyze({**story, "research": {"story_seed": seed.to_dict()}}, cid)
+                assert thumb_plan["lead_character"]["name"] == seed.protagonist_name
+                assert seed.catalyst_object_en in thumb_plan["art_prompt_en"]
+                assert seed.setting_en in thumb_plan["art_prompt_en"]

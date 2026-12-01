@@ -34,27 +34,34 @@ def fetch_recent_youtube_uploads(max_results: int = 12) -> list[dict[str, str]]:
         if not uploads_id:
             return []
 
-        pl = yt.playlistItems().list(
-            part="snippet",
-            playlistId=uploads_id,
-            maxResults=max(1, min(max_results, 25)),
-        ).execute()
-
         results: list[dict[str, str]] = []
-        for it in pl.get("items") or []:
-            sn = it.get("snippet") or {}
-            vid = (sn.get("resourceId") or {}).get("videoId") or ""
-            title = (sn.get("title") or "").strip()
-            desc = (sn.get("description") or "").strip()
-            if title:
-                results.append(
-                    {
-                        "video_id": vid,
-                        "title": title,
-                        "description": desc,
-                        "published_at": sn.get("publishedAt") or "",
-                    }
-                )
+        page_token: str | None = None
+        while len(results) < max_results:
+            batch_size = min(50, max_results - len(results))
+            pl = yt.playlistItems().list(
+                part="snippet",
+                playlistId=uploads_id,
+                maxResults=max(1, batch_size),
+                pageToken=page_token,
+            ).execute()
+
+            for it in pl.get("items") or []:
+                sn = it.get("snippet") or {}
+                vid = (sn.get("resourceId") or {}).get("videoId") or ""
+                title = (sn.get("title") or "").strip()
+                desc = (sn.get("description") or "").strip()
+                if title:
+                    results.append(
+                        {
+                            "video_id": vid,
+                            "title": title,
+                            "description": desc,
+                            "published_at": sn.get("publishedAt") or "",
+                        }
+                    )
+            page_token = pl.get("nextPageToken")
+            if not page_token:
+                break
         return results
     except Exception as exc:
         logger.debug("Skipping YouTube recent uploads lookup: %s", exc)
