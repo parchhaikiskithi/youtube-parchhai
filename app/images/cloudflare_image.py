@@ -16,9 +16,13 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CLOUDFLARE_IMAGE_MODELS: list[str] = [
     "@cf/black-forest-labs/flux-1-schnell",
-    "@cf/black-forest-labs/flux-2-klein-4b",
     "@cf/leonardo/lucid-origin",
 ]
+
+
+class CloudflareImageQuotaExceeded(RuntimeError):
+    """Raised when Cloudflare daily free neuron allocation is exhausted."""
+    pass
 
 
 class CloudflareImageGenerator:
@@ -71,7 +75,8 @@ class CloudflareImageGenerator:
                 f"https://api.cloudflare.com/client/v4/accounts/"
                 f"{self.settings.cloudflare_account_id}/ai/run/{model}"
             )
-            is_flux = any(k in model.lower() for k in ("flux", "schnell", "klein", "leonardo", "phoenix", "lucid"))
+            is_bfl_flux = any(k in model.lower() for k in ("flux", "schnell", "klein"))
+            is_flux = is_bfl_flux or any(k in model.lower() for k in ("leonardo", "phoenix", "lucid"))
             if is_flux:
                 payload: dict[str, Any] = {
                     "prompt": prompt[:2040],
@@ -91,7 +96,8 @@ class CloudflareImageGenerator:
                     "guidance": guidance if guidance is not None else self.settings.image_guidance,
                 }
 
-            if seed is not None:
+            # BFL flux-1-schnell rejects 'seed' with 400 Bad Request
+            if seed is not None and not is_bfl_flux:
                 payload["seed"] = seed
 
             try:
@@ -106,6 +112,11 @@ class CloudflareImageGenerator:
                         )
                         continue
                     if resp.status_code == 429:
+                        body_txt = resp.text[:250]
+                        if "neurons" in body_txt.lower() or "daily free allocation" in body_txt.lower():
+                            raise CloudflareImageQuotaExceeded(
+                                f"Cloudflare image daily neuron allocation reached: {body_txt}"
+                            )
                         logger.warning(
                             "Cloudflare image model %s returned 429 quota exceeded. Trying fallback model...",
                             model,
@@ -130,6 +141,8 @@ class CloudflareImageGenerator:
                     raise RuntimeError(f"Generated image failed quality check: {out}")
 
                 return out
+            except CloudflareImageQuotaExceeded:
+                raise
             except Exception as exc:
                 last_exc = exc
                 logger.warning("Cloudflare image attempt failed on %s: %s", model, exc)

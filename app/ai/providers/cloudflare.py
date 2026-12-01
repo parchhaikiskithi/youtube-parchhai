@@ -36,7 +36,7 @@ FALLBACK_MODELS = [
     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "@cf/meta/llama-3.1-8b-instruct",
     "@cf/meta/llama-3.2-3b-instruct",
-    "@cf/qwen/qwen2.5-7b-instruct",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct",
 ]
 
 
@@ -182,6 +182,8 @@ class CloudflareWorkersAI(LLMProvider):
                     model=model,
                     raw=data if isinstance(data, dict) else None,
                 )
+            except CloudflareQuotaExceeded:
+                raise
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code in (429, 410, 400):
                     logger.warning(

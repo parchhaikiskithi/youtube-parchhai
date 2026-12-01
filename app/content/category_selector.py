@@ -4,6 +4,7 @@ import logging
 import random
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from app.ai.providers import LLMRouter
@@ -12,6 +13,7 @@ from app.content.category_config import load_category_config
 from app.database import Repository, session_scope
 from sqlalchemy import desc, select
 from app.database.models import StoryProject, VideoPerformanceSnapshot
+from app.youtube.recent_uploads import fetch_recent_youtube_uploads, infer_category_from_video
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +33,95 @@ class CategorySelection:
     topic_research: dict[str, Any]
 
 
+_FALLBACK_TOPICS_BY_CATEGORY: dict[str, list[dict[str, str]]] = {
+    "haunted_haveli": [
+        {
+            "main_topic": "हवेली का बंद कमरा: परछाई किसकी थी?",
+            "audience_hook": "रात के ठीक बारह बजे, पुरानी वीरान हवेली की ऊपरी खिड़की से लाल रोशनी फूट पड़ी...",
+            "conflict_and_stakes": "तीस साल से सील कमरे में राघव के परिवार के विश्वासघात और कत्ल का सच दफ़न है।",
+            "planned_twist": "आईने में दिखने वाली परछाई राघव के चाचा कैलाश के तीस साल पुराने गुनाह की गवाही दे रही थी।",
+        },
+        {
+            "main_topic": "भानगढ़ की पुरानी कोठी का रहस्य: तहखाने से आती आवाज़ें",
+            "audience_hook": "हवेली के सूखे कुएँ के नीचे से आधी रात को किसी के घुँघरुओं और जंजीरों की आवाज़ आने लगी...",
+            "conflict_and_stakes": "हवेली खरीदने आए विक्रम के पास सुबह तक वहां रुकने के अलावा कोई रास्ता नहीं था।",
+            "planned_twist": "कोठी का पुराना चौकीदार ही उस बंद तहखाने के ज़िंदा कैदियों का आखिरी राज़दार था।",
+        },
+    ],
+    "witch_ghost": [
+        {
+            "main_topic": "पीपल वाली सड़क की चुड़ैल: आधी रात का सफ़र",
+            "audience_hook": "सुनसान हाईवे पर बारिश के बीच एक सफ़ेद साड़ी वाली औरत ने अचानक कार का शीशा खटखटाया...",
+            "conflict_and_stakes": "लिफ्ट देने के बाद आर्यन की कार का इंजन बंद हो गया और सड़क दोनों तरफ से गायब हो गई।",
+            "planned_twist": "वह औरत कोई भूत नहीं बल्कि बीस साल पहले उसी सड़क पर मारी गई गवाह की आत्मा थी जो कातिल को बेनकाब करना चाहती थी।",
+        },
+    ],
+    "mysterious_village": [
+        {
+            "main_topic": "कालागढ़ गाँव का शाप: सूरज ढलते ही सन्नाटा",
+            "audience_hook": "शाम के ठीक छह बजते ही पूरे गाँव के दरवाज़े अंदर से बंद हो गए और सड़कों पर एक भी इंसान नहीं बचा...",
+            "conflict_and_stakes": "डॉक्यूमेंट्री बनाने आए कबीर और मीरा को रात में गाँव के वर्जित जंगल से रहस्यमयी मशालें दिखती हैं।",
+            "planned_twist": "गाँव वाले किसी प्रेत से नहीं, बल्कि एक ऐसे भूमिगत सच से डरते थे जो उनके पूरे पूर्वजों के अपराध से जुड़ा था।",
+        },
+    ],
+    "locked_room_mystery": [
+        {
+            "main_topic": "कमरा नंबर 13 का ताला: अंदर से चीख किसकी थी?",
+            "audience_hook": "अंदर से कुंडी लगे कमरे में आधी रात को चीख गूँजी, लेकिन दरवाज़ा तोड़ने पर अंदर कोई नहीं था...",
+            "conflict_and_stakes": "दीवार पर लाल स्याही से लिखा संदेश अगली सुबह की तारीख और सिद्धार्थ का नाम बता रहा था।",
+            "planned_twist": "अलमारी के पीछे बना गुप्त सुरंग का रास्ता सीधे पुराने मालिक के गुप्त तहखाने में खुलता था।",
+        },
+    ],
+    "missing_person": [
+        {
+            "main_topic": "लापता ट्रेन यात्री: 12 साल बाद लौटा अनजान चेहरा",
+            "audience_hook": "बारह साल पहले चलती ट्रेन से गायब हुआ भाई आधी रात को ठीक उसी बरसाती कोट में दरवाज़े पर खड़ा था...",
+            "conflict_and_stakes": "उसकी आवाज़ और चेहरा बिल्कुल वैसा ही था, लेकिन आईने में उसकी परछाई और यादें किसी और की थीं।",
+            "planned_twist": "लौटने वाला शख्स असली भाई नहीं, बल्कि उस रात हुए ट्रेन हादसे के असली गुनहगार का हमशक्ल और राज़दार था।",
+        },
+    ],
+    "mysterious_letters": [
+        {
+            "main_topic": "मुर्दा पते से आई चिट्ठी: लाल स्याही की चेतावनी",
+            "audience_hook": "तीन साल पहले गुजर चुके दादाजी की लिखावट में डाकिए ने एक पीला लिफाफा दरवाज़े के नीचे सरकाया...",
+            "conflict_and_stakes": "चिट्ठी में ठीक अगले दिन होने वाली दुर्घटना का समय और स्थान लिखा था।",
+            "planned_twist": "चिट्ठियाँ कोई भूत नहीं भेज रहा था, बल्कि घर के पुराने डाकघर के क्लर्क ने दादाजी की आखिरी वसीयत बचाने के लिए यह जाल बुना था।",
+        },
+    ],
+    "shocking_twist_horror": [
+        {
+            "main_topic": "कांच के पीछे का सच: भरोसा किस पर करें?",
+            "audience_hook": "रात के दो बजे रोहन को अपने ही घर के सीसीटीवी कैमरे में खुद के पीछे खड़ा एक साया दिखाई दिया...",
+            "conflict_and_stakes": "जिस दोस्त ने उसे घर से भागने की सलाह दी, उसी के बैग से ताले की नकली चाबियाँ मिलीं।",
+            "planned_twist": "रोहन जिसे भूत समझकर भाग रहा था, वह दरअसल उसके अपने दिमागी सदमे और दोस्त की साज़िश का मिला-जुला सच था।",
+        },
+    ],
+    "paranormal_fiction": [
+        {
+            "main_topic": "दीवार पर रेंगती परछाई: आधी रात की रुकी घड़ी",
+            "audience_hook": "कमरे में कोई दूसरा इंसान नहीं था, फिर भी दीवार पर दो परछाइयाँ अलग-अलग दिशा में चल रही थीं...",
+            "conflict_and_stakes": "पुराने एंटीक मार्केट से लाई गई पेंडुलम घड़ी जैसे ही तीन बजाती, कमरे की चीज़ें हवा में उठने लगतीं।",
+            "planned_twist": "उस घड़ी के भीतर छिपा धातु का ताबीज़ उस कमरे में हुई पुरानी अनसुलझी मौत के समय पर अटका हुआ था।",
+        },
+    ],
+}
+
+
 class CategorySelector:
     def __init__(self, llm: LLMRouter | None = None) -> None:
         self.llm = llm or LLMRouter()
         self.config = load_category_config()
+        self._yt_uploads_cache: list[dict[str, str]] | None = None
 
-    def _recent_category_counts(self, limit: int = 12) -> Counter[str]:
+    def _recent_youtube_uploads(self) -> list[dict[str, str]]:
+        if self._yt_uploads_cache is None:
+            self._yt_uploads_cache = fetch_recent_youtube_uploads(12)
+        return self._yt_uploads_cache
+
+    def _recent_category_history(self, enabled: list[str], limit: int = 12) -> tuple[Counter[str], list[str]]:
+        """Returns (counts, ordered_recent_categories_newest_first) combining local DB + YouTube uploads."""
         counts: Counter[str] = Counter()
+        ordered: list[str] = []
         with session_scope() as session:
             rows = list(
                 session.scalars(select(StoryProject).order_by(desc(StoryProject.created_at)).limit(limit))
@@ -45,7 +129,19 @@ class CategorySelector:
             for row in rows:
                 sj = row.story_json or {}
                 cid = sj.get("content_category_id") or row.genre
+                if cid in CATEGORIES:
+                    counts[cid] += 1
+                    ordered.append(cid)
+
+        for vid in self._recent_youtube_uploads():
+            cid = infer_category_from_video(vid, enabled)
+            if cid:
                 counts[cid] += 1
+                ordered.append(cid)
+        return counts, ordered
+
+    def _recent_category_counts(self, limit: int = 12) -> Counter[str]:
+        counts, _ = self._recent_category_history(list(CATEGORIES.keys()), limit=limit)
         return counts
 
     def _performance_by_genre(self) -> dict[str, float]:
@@ -71,12 +167,31 @@ class CategorySelector:
         return {k: (sum(v) / len(v) if v else 0) for k, v in scores.items()}
 
     def _weighted_choice(self, enabled: list[str], weights: dict[str, float]) -> str:
-        recent = self._recent_category_counts()
+        recent, ordered_recent = self._recent_category_history(enabled)
         perf = self._performance_by_genre()
+
+        # Strictly avoid repeating the most recently uploaded categories so every day gets variety
+        exclude_n = min(len(enabled) - 1, 4)
+        recent_block: set[str] = set()
+        for cid in ordered_recent:
+            if cid in enabled and cid not in recent_block:
+                recent_block.add(cid)
+                if len(recent_block) >= exclude_n:
+                    break
+
+        pool = [c for c in enabled if c not in recent_block] or enabled
+
+        # If DB + YouTube history both give no penalty signal or multiple fresh candidates exist,
+        # prefer the least-used category and rotate deterministically by calendar day.
+        min_count = min(recent.get(c, 0) for c in pool)
+        least_used = [c for c in pool if recent.get(c, 0) == min_count]
+        if len(least_used) > 1:
+            return least_used[date.today().toordinal() % len(least_used)]
+
         adjusted: dict[str, float] = {}
-        for cid in enabled:
+        for cid in pool:
             base = weights.get(cid, get_category(cid).default_weight)
-            penalty = 0.85 ** recent.get(cid, 0)
+            penalty = 0.5 ** recent.get(cid, 0)
             boost = 1.0 + min(perf.get(cid, 0) / 10_000.0, 0.25)
             adjusted[cid] = max(base * penalty * boost, 0.01)
         ids = list(adjusted.keys())
@@ -168,6 +283,11 @@ class CategorySelector:
                 if t:
                     recent_topics.append(str(t))
 
+        for vid in self._recent_youtube_uploads():
+            t = vid.get("title")
+            if t and t not in recent_topics:
+                recent_topics.append(t)
+
         lessons: list[str] = []
         with session_scope() as session:
             for row in Repository(session).get_recent_lessons(10):
@@ -223,13 +343,16 @@ JSON only:
             return self.llm.parse_json(response.text)
         except Exception as exc:
             logger.warning("Topic research LLM failed: %s. Using category fallback topic.", exc)
+            cat_hi = get_category(category_id).name_hi
+            pool = _FALLBACK_TOPICS_BY_CATEGORY.get(category_id) or _FALLBACK_TOPICS_BY_CATEGORY["haunted_haveli"]
+            chosen = pool[date.today().toordinal() % len(pool)]
             return {
-                "main_topic": topic_hint or f"{category_id.replace('_', ' ').title()} रहस्यमयी घटना",
-                "audience_hook": "एक भयानक सन्नाटा और एक अनसुलझा रहस्य...",
-                "conflict_and_stakes": "जीवन और मृत्यु का गहरा धर्मसंकट",
-                "planned_twist": "सच्चाई वो नहीं थी जो सामने दिख रही थी",
-                "search_intent": "रहस्य और रोमांच की सच्ची घटना",
-                "suggested_keywords": [category_id, "hindi story", "kahaniya"],
+                "main_topic": topic_hint or chosen["main_topic"],
+                "audience_hook": chosen["audience_hook"],
+                "conflict_and_stakes": chosen["conflict_and_stakes"],
+                "planned_twist": chosen["planned_twist"],
+                "search_intent": f"{cat_hi} रहस्य और रोमांच की अनसुलझी घटना",
+                "suggested_keywords": [cat_hi, "hindi horror story", "परछाई किसकी थी", "kahaniya"],
                 "competition_note": "Original cinematic narrative",
                 "uniqueness_note": "Deep suspense plot",
                 "content_gap": "Cinematic twists",

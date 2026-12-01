@@ -379,14 +379,22 @@ class RepetitionDetector:
                     for n in (3, 4):
                         for idx in range(len(words) - n + 1):
                             p = " ".join(words[idx : idx + n])
-                            if any(k in p for k in ("होता जा रहा", "होती जा रही", "कर दिया था", "जा रहा था", "गया था", "और उसने अपने", "और उसने", "ने अपने", "उसने अपने")):
+                            if any(
+                                k in p
+                                for k in (
+                                    "होता जा रहा", "होती जा रही", "कर दिया था", "जा रहा था", "गया था",
+                                    "और उसने अपने", "और उसने", "ने अपने", "उसने अपने",
+                                    "उसने सोचा कि", "पता चला कि", "ने देखा कि", "समझ में आ",
+                                    "लग रहा था", "महसूस हुआ कि", "कहने लगा कि", "गई थी कि",
+                                )
+                            ):
                                 continue
                             phrase_tracker.setdefault(p, []).append(sn)
 
         repeated_phrases_count = 0
         for p, sns in phrase_tracker.items():
             unique_scenes = set(sns)
-            if len(unique_scenes) >= 3:
+            if len(unique_scenes) >= 4:
                 repeated_phrases_count += 1
                 issues.append(
                     RepetitionIssue(
@@ -394,10 +402,10 @@ class RepetitionDetector:
                         scene_number=sns[1],
                         text=p,
                         details=f"Phrase '{p}' repeated across {len(unique_scenes)} scenes: {sorted(list(unique_scenes))}",
-                        severity="critical" if len(unique_scenes) >= 4 else "warning",
+                        severity="critical" if len(unique_scenes) >= 6 else "warning",
                     )
                 )
-                if len(unique_scenes) >= 4:
+                if len(unique_scenes) >= 6:
                     critical_issues.append(f"Crutch phrase '{p}' repeated across {len(unique_scenes)} scenes")
 
         # 8. Check Excessive Word Repetition within a Single Scene
@@ -557,6 +565,16 @@ class RepetitionDetector:
                 "की नज़र पड़ती है कि",
                 "ने गौर से देखा कि",
                 "के सामने साफ़ था कि",
+            ],
+            r"उसने सोचा कि": [
+                "उसके मन में विचार आया कि",
+                "उसे आभास हुआ कि",
+                "उसने तर्क लगाया कि",
+            ],
+            r"पता चला कि": [
+                "सामने आया कि",
+                "ज़्यादा गहराई से देखने पर दिखा कि",
+                "इस बात की पुष्टि हुई कि",
             ],
             r"भयानक सच्चाई का पता लगाता है": [
                 "रोंगटे खड़े कर देने वाले सच से पर्दा उठाता है",

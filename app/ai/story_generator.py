@@ -606,6 +606,13 @@ Return JSON:
                 max_num = max(s.get("scene_number", i + 1) for i, s in enumerate(scenes))
                 for i, sc in enumerate(unique_new):
                     sc["scene_number"] = max_num + i + 1
+                if not sc.get("visual_description"):
+                    sc["visual_description"] = (
+                        f"{req.visual_style or 'Cinematic Indian horror scene'}, "
+                        f"dramatic Scene {sc['scene_number']} atmosphere"
+                    )
+                if not sc.get("image_prompt"):
+                    sc["image_prompt"] = sc["visual_description"]
                 story["scenes"] = scenes + unique_new
             except Exception as exc:
                 logger.warning("Scene expansion attempt %s failed: %s", attempt + 1, exc)
@@ -680,9 +687,18 @@ Return JSON:
     def _generate_fallback_story(self, req: StoryGenerationRequest, topic: dict[str, Any]) -> dict[str, Any]:
         """
         Procedural masterclass horror & mystery story for YouTube Channel: 'परछाई किसकी थी?'.
-        15 complete, rich, scene-based chapters with concrete sensory actions, clues,
-        meaningful dialogues, zero repetition, zero vague storytelling, and full resolution.
+        Dispatches to a distinct 15-scene story tailored to the requested category_id.
         """
+        from app.ai.fallback_stories import build_category_fallback_story
+
+        return build_category_fallback_story(
+            req.category_id,
+            topic,
+            default_haveli_builder=lambda t: self._build_haveli_fallback_story(req, t),
+        )
+
+    def _build_haveli_fallback_story(self, req: StoryGenerationRequest, topic: dict[str, Any]) -> dict[str, Any]:
+        """15-scene Haunted Haveli story (Raghav, Maya, Kailash Chacha)."""
         topic_title = topic.get("main_topic") or "हवेली का बंद कमरा: परछाई किसकी थी?"
         title = topic_title if ("परछाई" in topic_title or "हवेली" in topic_title) else f"{topic_title} | परछाई किसकी थी?"
 

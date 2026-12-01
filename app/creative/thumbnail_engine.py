@@ -151,24 +151,31 @@ class ThumbnailEngine:
         variant_count = max(1, min(count, 5))
         base_prompt = self._build_image_prompt(story, category_id, analysis)
 
+        base_art_path = output_dir / "thumb_art_base.png"
+        base_seed = 8800 + int(story_id or 0) * 13
+        used_ai_base = self._generate_art(base_prompt, base_art_path, seed=base_seed)
+
         for i in range(variant_count):
             concept = {**analysis, "variant": i + 1}
             art_path = output_dir / f"thumb_art_{i + 1}.png"
-            seed = 8800 + int(story_id or 0) * 13 + i * 97
-            prompt = base_prompt
-            if i == 1:
-                prompt += " Tighter framing on deity faces and glowing candle."
-            elif i == 2:
-                prompt += " Slightly stronger divine golden rim light on characters."
-
-            used_ai = self._generate_art(prompt, art_path, seed=seed)
+            used_ai = used_ai_base
+            if used_ai_base and base_art_path.exists():
+                shutil.copy(base_art_path, art_path)
+            else:
+                create_story_fallback_art(category_id, art_path)
             concept["art_source"] = "sdxl_cinematic" if used_ai else "category_fallback"
 
-            if not used_ai:
-                create_story_fallback_art(category_id, art_path)
-
             with Image.open(art_path) as im:
-                im = ImageEnhance.Contrast(im.convert("RGB")).enhance(1.16)
+                im = im.convert("RGB")
+                if i == 1:
+                    # Subtle dramatic zoom-crop variant without extra cloud API calls
+                    w, h = im.size
+                    im = im.crop((int(w * 0.04), int(h * 0.04), int(w * 0.96), int(h * 0.96))).resize(
+                        (w, h), Image.Resampling.LANCZOS
+                    )
+                elif i == 2:
+                    im = ImageEnhance.Brightness(im).enhance(0.92)
+                im = ImageEnhance.Contrast(im).enhance(1.16)
                 im = ImageEnhance.Color(im).enhance(1.12)
                 im = ImageEnhance.Sharpness(im).enhance(1.25)
                 im.save(art_path, quality=96)

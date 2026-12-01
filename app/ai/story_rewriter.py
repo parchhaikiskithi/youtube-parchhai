@@ -184,13 +184,23 @@ Return JSON ONLY:
             return
 
         # 1. Replace empty vague storytelling phrases in narrations
+        lead_name = "नायक"
+        for ch in (story.get("characters") or []):
+            if isinstance(ch, dict) and ch.get("name"):
+                lead_name = ch["name"].strip()
+                break
+
         for sc in scenes:
             narr = sc.get("narration") or ""
             for vague_phrase, concrete_expansion in self.CONCRETE_SCENE_REPLACEMENTS.items():
                 if vague_phrase in narr:
                     # Replace the vague phrase with the concrete dramatic event
-                    narr = narr.replace(vague_phrase, concrete_expansion)
+                    narr = narr.replace(vague_phrase, concrete_expansion.replace("राघव", lead_name))
             sc["narration"] = narr
+            if not sc.get("visual_description"):
+                sc["visual_description"] = f"Cinematic Indian suspense scene {sc.get('scene_number', 1)}"
+            if not sc.get("image_prompt"):
+                sc["image_prompt"] = sc["visual_description"]
 
         # 2. Fix Scene 1 Hook if weak
         s1 = scenes[0]
@@ -198,9 +208,9 @@ Return JSON ONLY:
         boring_starters = ["एक बार की बात", "एक गाँव में", "एक समय की बात", "किसी गाँव में"]
         if any(b in s1_narr for b in boring_starters) or len(s1_narr) < 140:
             s1["narration"] = (
-                "हवेली के उस बंद तहखाने से आधी रात को आ रही चीखों ने राघव के होश उड़ा दिए थे। "
-                "सामने टूटी हुई तिजोरी खुली पड़ी थी और अंदर लाल स्याही से लिखा एक पुराना खत रखा था। "
-                "खत में लिखा हर शब्द एक ऐसे कड़वे सच का खुलासा कर रहा था, जिसने उसके पैरों तले ज़मीन खिसका दी।"
+                f"अँधेरे कमरे से आधी रात को आ रही रहस्यमयी आवाज़ों ने {lead_name} के होश उड़ा दिए थे। "
+                "सामने खुली पड़ी पुरानी अलमारी में लाल स्याही से लिखा एक रहस्यमयी दस्तावेज़ रखा था। "
+                "कागज़ पर दर्ज हर शब्द एक ऐसे कड़वे सच का खुलासा कर रहा था, जिसने उसके पैरों तले ज़मीन खिसका दी।"
             )
 
         # 3. Fix Climax & Ending if abrupt or cliché
@@ -215,9 +225,9 @@ Return JSON ONLY:
         is_cliche = any(c in ending for c in cliche_endings)
         if len(ending) < 90 or is_cliche:
             story["ending"] = (
-                "उस रात हवेली की दीवारें गवाह बनीं कि सच्चाई को चाहे कितनी भी गहरी खाई में दफ़न कर दिया जाए, "
-                "वक़्त आने पर वो सामने आकर ही रहती है। राघव ने उस खत को आग के हवाले कर दिया, और इसके साथ ही "
-                "बीस सालों से गाँव पर छाया खौफ़ का साया हमेशा-हमेशा के लिए मिट गया।"
+                f"उस रात की घटना गवाह बनी कि सच्चाई को चाहे कितनी भी गहरी खाई में दफ़न कर दिया जाए, "
+                f"वक़्त आने पर वो सामने आकर ही रहती है। {lead_name} ने सारे सबूत सामने रखे, और इसके साथ ही "
+                "बरसों से छाया खौफ़ का साया हमेशा-हमेशा के लिए मिट गया।"
             )
             if scenes:
                 scenes[-1]["narration"] = (

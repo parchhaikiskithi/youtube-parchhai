@@ -143,10 +143,28 @@ JSON schema:
         topic_research: dict[str, Any],
         thumbnail_text: str | None = None,
     ) -> dict[str, Any]:
+        cat_name_hi = category_id
+        try:
+            from app.content.categories import get_category
+            cat = get_category(category_id)
+            cat_name_hi = cat.name_hi
+        except Exception:
+            pass
+
         base = self.generate(story, language)
         titles = base.get("title_variations") or []
         if len(titles) < 5:
             titles = titles + [base.get("recommended_title", "")] * (5 - len(titles))
+
+        desc = (base.get("description") or "").strip()
+        cat_marker = f"[category:{category_id}]"
+        if cat_marker not in desc:
+            desc = f"{desc}\n\nश्रेणी: {cat_name_hi} {cat_marker}".strip()
+        base["description"] = desc
+        tags = list(base.get("tags") or [])
+        if cat_name_hi not in tags:
+            tags.append(cat_name_hi)
+        base["tags"] = tags
 
         prompt = f"""You are the Creative Producer for YouTube Horror Channel: "परछाई किसकी थी?".
 Category: {category_id}
@@ -182,7 +200,7 @@ JSON:
             extra_data = {
                 "title_selection_reason": "High curiosity gap and dread for horror audience",
                 "promotional_caption": f"क्या आप जानते हैं उस रात क्या हुआ था? सुनिए 'परछाई किसकी थी?' पर {story.get('title', '')} की यह रोंगटे खड़े कर देने वाली कहानी...",
-                "pinned_comment": "अगर आप उस बंद हवेली में होते, तो क्या आप वो दरवाज़ा खोलने की हिम्मत करते? अपनी राय कमेंट में ज़रूर बताएं!",
+                "pinned_comment": f"अगर आप {cat_name_hi} की इस परिस्थिति में होते, तो क्या कदम उठाते? अपनी राय कमेंट में ज़रूर बताएं!",
                 "hashtags_text": "#परछाईकिसकीथी #HindiHorrorStories #BhootKiKahani #HorrorStoriesInHindi",
                 "seo_report": {
                     "primary_keyword": "परछाई किसकी थी",

@@ -105,15 +105,20 @@ Respond with JSON only:
             return self.llm.parse_json(response.text)
         except Exception as exc:
             logger.warning("Topic research LLM failed: %s. Using procedural horror topic.", exc)
+            from datetime import date
+            from app.content.category_selector import _FALLBACK_TOPICS_BY_CATEGORY
+
+            pool = _FALLBACK_TOPICS_BY_CATEGORY.get(genre) or _FALLBACK_TOPICS_BY_CATEGORY["haunted_haveli"]
+            chosen = pool[date.today().toordinal() % len(pool)]
             return {
-                "main_topic": "हवेली का रहस्य: परछाई किसकी थी?",
-                "audience_hook": "रात के ठीक बारह बजे, बंद कमरे के आईने में एक अजनबी परछाई मुस्कुरा रही थी...",
-                "conflict_and_stakes": "हवेली का सच जानने के चक्कर में राघव की अपनी जान खतरे में पड़ जाती है।",
-                "planned_twist": "जिस परछाई से वह बच रहा था, वह दरअसल उसके अपने अतीत का एक खौफ़नाक सच थी।",
+                "main_topic": chosen["main_topic"],
+                "audience_hook": chosen["audience_hook"],
+                "conflict_and_stakes": chosen["conflict_and_stakes"],
+                "planned_twist": chosen["planned_twist"],
                 "search_intent": "सच्ची भूतिया घटना और रोंगटे खड़े कर देने वाला रहस्य",
                 "content_gap": "Atmospheric psychological dread with no cheap jump scares",
-                "suggested_keywords": ["परछाई किसकी थी", "hindi horror stories", "haunted haveli", "bhoot ki kahani", "rahasya"],
-                "thumbnail_idea": "A terrified young man looking into an antique mirror where a dark silhouette stands behind him, dim lantern light, misty dark haveli",
+                "suggested_keywords": ["परछाई किसकी थी", "hindi horror stories", genre, "bhoot ki kahani", "rahasya"],
+                "thumbnail_idea": "Dramatic cinematic Indian horror mystery moment with shocked protagonist and eerie clue",
                 "thumbnail_headline": "परछाई किसकी थी?",
-                "uniqueness_note": "A deep psychological haunted haveli mystery with planted clues and a shocking mirror revelation",
+                "uniqueness_note": "A deep psychological horror mystery with planted clues and a shocking revelation",
             }

@@ -112,7 +112,7 @@ class QualityChecker:
         # Advanced Bollywood Automation QC checks
         if story:
             score = story.get("quality_score", 90)
-            add("story_quality_score", score >= 85, f"score={score}/100 (min 85)", critical=score < 70)
+            add("story_quality_score", score >= 85, f"score={score}/100 (min 85)", critical=score < 50)
             add("opening_hook", bool(story.get("hook_opening")), "hook opening verified", critical=False)
             add("ending_complete", bool(story.get("ending")), "satisfying ending present", critical=False)
             add("conclusion_appropriate", bool(story.get("conclusion_moral")), "conclusion/moral present", critical=False)

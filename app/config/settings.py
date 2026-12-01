@@ -87,8 +87,8 @@ class Settings(BaseSettings):
     image_min_file_bytes: int = 40_000
     image_max_retries: int = 4
     allow_placeholder_images: bool = True
-    # Allow 15-25 scene images for full 10-15 minute cinematic stories
-    cloud_max_scene_images: int = 25
+    # Keep cloud scene image budget within free daily neuron limits (8 unique AI images across 15 scenes)
+    cloud_max_scene_images: int = 8
     image_fallback_dir: Path = Path("./data/fallback_images")
     comfyui_enabled: bool = False
 
