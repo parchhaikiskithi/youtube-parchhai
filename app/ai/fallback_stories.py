@@ -715,7 +715,7 @@ def _paranormal_fiction_story() -> dict[str, Any]:
         ending="घड़ी के गुप्त खाने से सौ साल पुराना सच और असली दस्तावेज़ बरामद हुए; संग्रहालय में कारीगर का सम्मान बहाल होते ही अलौकिक गतिविधियाँ हमेशा के लिए शांत हो गईं।",
         conclusion_moral="सत्य को चाहे सौ साल की खामोशी में दफनाया जाए, वह समय आने पर अपना रास्ता खुद खोजकर सामने आ ही जाता है।",
         thumbnail={
-            "headline": "परछाई किसकी थी?",
+            "headline": "आधी रात की रुकी घड़ी!",
             "visual_concept": "Antique floating pendulum clock and eerie elongated shadow moving independently on dark bedroom wall in blue moonlight",
             "image_prompt": "Cinematic paranormal horror poster, shocked Indian man staring at glowing antique brass grandfather clock ticking backwards while an unnatural elongated black shadow creeps independently across wall, floating glass objects, cold blue moonlight, 8k",
         },
@@ -912,7 +912,7 @@ def synthesize_seed_story(seed: StorySeed, topic: dict[str, Any] | None = None) 
         (
             "meaningful_ending", "suspense", [lead],
             f"Wide peaceful dawn view of {place_en} bathed in warm golden light with clear sky",
-            f"{place} का वह बरसों पुराना रहस्य हमेशा के लिए सुलझ चुका था और परछाई किसकी थी की इस अनोखी दास्तान ने सभी को सत्य और साहस का महत्व समझाया। जहाँ कभी रात होते ही सन्नाटा और डर पसरता था, वहाँ अब उजाले और विश्वास की नई सुबह चमक रही थी।",
+            f"{place} का वह बरसों पुराना रहस्य हमेशा के लिए सुलझ चुका था और इस अनोखी रहस्यमयी दास्तान ने सभी को सत्य और साहस का महत्व समझाया। जहाँ कभी रात होते ही सन्नाटा और डर पसरता था, वहाँ अब उजाले और विश्वास की नई सुबह चमक रही थी।",
             [(lead, "क्षितिज की ओर देखते हुए निष्कर्ष देते हुए", "अतीत के गुनाहों को कितना भी दफ़न किया जाए, सच्चाई की परछाई गुनहगार को कभी नहीं छोड़ती।")],
             "warm cinematic outro music",
         ),

@@ -172,3 +172,30 @@ def test_200_consecutive_stories_never_repeat_and_pass_audit(tmp_path: Path):
                 assert thumb_plan["lead_character"]["name"] == seed.protagonist_name
                 assert seed.catalyst_object_en in thumb_plan["art_prompt_en"]
                 assert seed.setting_en in thumb_plan["art_prompt_en"]
+                assert "परछाई किसकी थी" not in thumb_plan["hindi_headline"]
+
+
+def test_seo_titles_and_thumbnail_hooks_do_not_append_channel_name():
+    from app.ai.seo_generator import SEOGenerator
+    from app.creative.hindi_thumbnail_copy import derive_story_curiosity_hook
+
+    mock_llm = MagicMock()
+    mock_llm.complete.side_effect = RuntimeError("offline")
+    seo_gen = SEOGenerator(llm=mock_llm)
+
+    story = {
+        "title": "कालागढ़ गाँव का शाप: सूरज ढलते ही सन्नाटा",
+        "synopsis": "शाम छह बजे के बाद एक गाँव में हर दरवाज़ा बंद हो जाता है।",
+        "content_category_id": "mysterious_village",
+        "scenes": [{"scene_number": 1, "narration": "सूरज ढलते ही पूरा गाँव खाली हो गया।"}],
+    }
+    pkg = seo_gen.generate_full_package(
+        story,
+        "hi",
+        category_id="mysterious_village",
+        topic_research={"main_topic": story["title"]},
+    )
+    assert "परछाई किसकी थी" not in pkg["recommended_title"]
+    assert all("परछाई किसकी थी" not in t for t in pkg["title_variations"])
+    hook = derive_story_curiosity_hook(story)
+    assert "परछाई किसकी थी" not in hook

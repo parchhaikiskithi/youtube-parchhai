@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 STORY_SCHEMA_HINT = """
 {
-  "title": "हवेली का बंद कमरा: परछाई किसकी थी? (Devanagari)",
+  "title": "हवेली का बंद कमरा: आधी रात का अनसुलझा सच (Devanagari)",
   "synopsis": "एक वीरान हवेली के बंद कमरे में आधी रात को दिखाई देने वाली रहस्यमयी परछाई और आईने का वो खौफ़नाक सच जो पूरे इलाके को दहला देता है।",
   "category": "haunted_haveli",
   "characters": [
@@ -79,7 +79,7 @@ STORY_SCHEMA_HINT = """
   "ending": "राघव ने जब आईने में दोबारा देखा, तो वहां कोई परछाई नहीं थी... लेकिन हवेली के सन्नाटे में एक धीमी फुसफुसाहट अब भी गूँज रही थी।",
   "call_to_action": "अगर आपको 'परछाई किसकी थी?' की यह खौफ़नाक कहानी पसंद आई, तो वीडियो को लाइक करें और ऐसी ही रोंगटे खड़े कर देने वाली रहस्यमयी कहानियों के लिए चैनल को सब्सक्राइब करें।",
   "thumbnail": {
-    "headline": "परछाई किसकी थी?",
+    "headline": "उस कमरे में कौन था?",
     "visual_concept": "A terrified young man looking into an antique cracked mirror where a menacing dark silhouette smiles behind him in a dimly lit haunted haveli",
     "image_prompt": "Cinematic ultra-realistic YouTube thumbnail 16:9, terrified young Indian man with wide horrified eyes holding brass lantern, antique mirror showing sinister dark shadowy figure behind him, dramatic chiaroscuro rim lighting, high contrast horror movie poster aesthetic, 8k"
   },
@@ -731,8 +731,8 @@ Return JSON:
 
     def _build_haveli_fallback_story(self, req: StoryGenerationRequest, topic: dict[str, Any]) -> dict[str, Any]:
         """15-scene Haunted Haveli story (Raghav, Maya, Kailash Chacha)."""
-        topic_title = topic.get("main_topic") or "हवेली का बंद कमरा: परछाई किसकी थी?"
-        title = topic_title if ("परछाई" in topic_title or "हवेली" in topic_title) else f"{topic_title} | परछाई किसकी थी?"
+        topic_title = (topic.get("main_topic") or "हवेली का बंद कमरा: आधी रात का अनसुलझा सच").strip()
+        title = topic_title
 
         characters = [
             {
@@ -1020,7 +1020,7 @@ Return JSON:
             "ending": "राघव ने मुड़कर पहली मंज़िल के उस कमरे की खिड़की की ओर देखा, जहाँ अब कोई डरावना साया नहीं था, बल्कि सुबह की ताज़ा हवा में सफ़ेद पर्दा सुकून से लहरा रहा था और सच की जीत हो चुकी थी।",
             "call_to_action": "अगर आपको 'परछाई किसकी थी?' की यह खौफ़नाक कहानी पसंद आई, तो वीडियो को लाइक करें और ऐसी ही रोंगटे खड़े कर देने वाली रहस्यमयी कहानियों के लिए चैनल को सब्सक्राइब करें।",
             "thumbnail": {
-                "headline": "परछाई किसकी थी?",
+                "headline": "उस कमरे में कौन था?",
                 "visual_concept": "Terrified young man looking into an antique mirror where a dark silhouette smiles behind him in a dimly lit haunted haveli",
                 "image_prompt": "Cinematic ultra-realistic YouTube thumbnail 16:9, terrified young Indian man with wide horrified eyes holding brass lantern, antique mirror showing sinister dark shadowy figure behind him, dramatic chiaroscuro rim lighting, high contrast horror movie poster aesthetic, 8k",
             },

@@ -30,12 +30,12 @@ Topic Research: {research}
 
 SEO RULES FOR "परछाई किसकी थी?":
 {hindi_rule}
-- Channel Brand: "परछाई किसकी थी?"
-- 5 curiosity-driven Hindi titles (max 95 chars), pick 1 recommended with highest CTR without misleading
+- Channel Brand (for description/tags ONLY, NEVER append channel name to video titles): "परछाई किसकी थी?"
+- 5 unique, curiosity-driven Hindi titles (max 95 chars) specific to THIS story's plot and mystery — DO NOT put "परछाई किसकी थी" inside the video title! Pick 1 recommended with highest CTR without misleading
 - Description structure:
   Line 1-2: Terrifying cold hook + main horror keywords
   Line 3-5: Intriguing synopsis with unanswered mystery
-  Line 6-8: Channel Call To Action: "अगर आपको 'परछाई किसकी थी?' की यह खौफनाक दास्तान पसंद आई तो वीडियो को लाइक करें और चैनल को सब्सक्राइब ज़रूर करें!"
+  Line 6-8: Channel Call To Action: "अगर आपको यह खौफ़नाक और रहस्यमयी दास्तान पसंद आई तो वीडियो को लाइक करें और हमारे चैनल को सब्सक्राइब ज़रूर करें!"
   Line 9+: Chapter markers (00:00 शुरुआत, etc.)
 - 15-25 highly relevant horror/mystery YouTube tags
 - 5-8 hashtags (including #परछाईकिसकीथी #HindiHorrorStories #BhootKiKahani)
@@ -66,38 +66,47 @@ JSON schema:
             return self.llm.parse_json(response.text)
         except Exception as exc:
             logger.warning("SEO generation LLM failed (%s). Using procedural horror SEO.", exc)
-            title = story.get("title") or "हवेली का खौफ़नाक सच: परछाई किसकी थी?"
+            title = story.get("title") or "पुरानी हवेली का खौफ़नाक सच: आधी रात का रहस्य"
             clean_title = title.split("|")[0].split("-")[0].strip()
+            cat_hi_label = ""
+            try:
+                from app.content.categories import get_category
+                cid = story.get("content_category_id") or ""
+                if cid:
+                    cat_hi_label = get_category(cid).name_hi
+            except Exception:
+                pass
+            suffix = cat_hi_label or "सच्ची रहस्यमयी कहानी"
             return {
                 "main_topic": title,
                 "keywords": [
-                    "परछाई किसकी थी",
+                    clean_title,
                     "hindi horror stories",
                     "bhoot ki kahani",
-                    "haunted haveli",
                     "horror stories in hindi",
                     "hindi mystery kahaniya",
                     "khaufnak sachi ghatna",
+                    "suspense thriller hindi",
                 ],
                 "long_tail_keywords": [
-                    "parchhai kiski thi horror story",
-                    "rahasyamayi haveli ki kahani",
+                    "rahasyamayi kahani in hindi",
                     "real horror stories in hindi",
                     "sachi ghatna par aadharit kahani",
+                    "hindi suspense horror story",
                 ],
                 "title_variations": [
-                    f"{clean_title} | परछाई किसकी थी?",
+                    f"{clean_title} | {suffix}",
                     f"आधी रात का खौफ़: {clean_title} | Hindi Horror Story",
                     f"{clean_title} - वो रात कोई नहीं भूला | सच्ची घटना",
-                    f"उस कमरे में कौन था? {clean_title} | Mystery & Horror",
+                    f"अंधेरे का सच: {clean_title} | Mystery & Horror",
                     f"{clean_title} (रोंगटे खड़े कर देने वाली दास्तान)",
                 ],
-                "recommended_title": f"{clean_title} | परछाई किसकी थी? | Hindi Horror Story",
+                "recommended_title": f"{clean_title} | {suffix} | Hindi Horror Story",
                 "description": (
-                    f"{clean_title} | परछाई किसकी थी?\n\n"
+                    f"{clean_title}\n\n"
                     f"{story.get('synopsis', 'एक रोंगटे खड़े कर देने वाली खौफ़नाक और रहस्यमयी दास्तान। रात के अंधेरे में छुपे उस सच का खुलासा जिसे जानकर आपके होश उड़ जाएंगे।')}\n\n"
-                    f"अगर आपको 'परछाई किसकी थी?' की यह रहस्यमयी और डरावनी कहानी पसंद आई हो, तो वीडियो को लाइक करें, दोस्तों के साथ शेयर करें और चैनल को सब्सक्राइब करना न भूलें!\n\n"
-                    f"#परछाईकिसकीथी #HindiHorrorStories #BhootKiKahani #HorrorStoriesInHindi #HauntedHaveli #HindiKahaniya #SuspenseThriller"
+                    f"अगर आपको यह रहस्यमयी और डरावनी कहानी पसंद आई हो, तो वीडियो को लाइक करें, दोस्तों के साथ शेयर करें और चैनल को सब्सक्राइब करना न भूलें!\n\n"
+                    f"#HindiHorrorStories #BhootKiKahani #HorrorStoriesInHindi #HindiKahaniya #SuspenseThriller #MysteryStory"
                 ),
                 "tags": [
                     "परछाई किसकी थी",
@@ -152,7 +161,15 @@ JSON schema:
             pass
 
         base = self.generate(story, language)
-        titles = base.get("title_variations") or []
+
+        def _strip_channel_brand_from_title(t: str) -> str:
+            import re
+            cleaned = re.sub(r"\s*[|:\-–—]?\s*परछाई\s+किसकी\s+थी\??\s*", " ", t or "").strip(" |:-–—")
+            return cleaned or (t or "").strip()
+
+        if base.get("recommended_title"):
+            base["recommended_title"] = _strip_channel_brand_from_title(base["recommended_title"])
+        titles = [_strip_channel_brand_from_title(t) for t in (base.get("title_variations") or [])]
         if len(titles) < 5:
             titles = titles + [base.get("recommended_title", "")] * (5 - len(titles))
 
@@ -171,7 +188,7 @@ Category: {category_id}
 Story Title: {story.get("title")}
 Synopsis: {story.get("synopsis")}
 Research: {topic_research}
-Thumbnail Headline: {thumbnail_text or "परछाई किसकी थी?"}
+Thumbnail Headline: {thumbnail_text or "आखिर सच क्या था?"}
 
 Create social copy, pinned question, and SEO performance report in Hindi Devanagari.
 JSON:
@@ -199,7 +216,7 @@ JSON:
             logger.warning("Creative SEO LLM failed (%s). Using base horror SEO copy.", exc)
             extra_data = {
                 "title_selection_reason": "High curiosity gap and dread for horror audience",
-                "promotional_caption": f"क्या आप जानते हैं उस रात क्या हुआ था? सुनिए 'परछाई किसकी थी?' पर {story.get('title', '')} की यह रोंगटे खड़े कर देने वाली कहानी...",
+                "promotional_caption": f"क्या आप जानते हैं उस रात क्या हुआ था? सुनिए {story.get('title', 'इस खौफ़नाक रहस्य')} की यह रोंगटे खड़े कर देने वाली कहानी...",
                 "pinned_comment": f"अगर आप {cat_name_hi} की इस परिस्थिति में होते, तो क्या कदम उठाते? अपनी राय कमेंट में ज़रूर बताएं!",
                 "hashtags_text": "#परछाईकिसकीथी #HindiHorrorStories #BhootKiKahani #HorrorStoriesInHindi",
                 "seo_report": {

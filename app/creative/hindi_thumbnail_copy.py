@@ -10,7 +10,7 @@ SHIVA_GANESHA_SUSPENSE = "गणेश जी को क्या मिला?"
 MARKDOWN_RE = re.compile(r"[*#_`~\[\]]+")
 
 CURIOUS_HOOK_POOL = [
-    "परछाई किसकी थी?",
+    "आखिर सच क्या था?",
     "हवेली का खौफ़नाक सच!",
     "उस कमरे में कौन था?",
     "आधी रात का मंज़र!",
@@ -91,7 +91,7 @@ def derive_story_curiosity_hook(story: dict[str, Any]) -> str:
     if "20 साल" in full_context or "बरसों" in full_context or "तीस साल" in full_context:
         return "20 साल पुराना रहस्य"
 
-    return "परछाई किसकी थी?"
+    return "आखिर सच क्या था?"
 
 
 def resolve_overlay_text(

@@ -119,6 +119,6 @@ Respond with JSON only:
                 "content_gap": "Atmospheric psychological dread with no cheap jump scares",
                 "suggested_keywords": ["परछाई किसकी थी", "hindi horror stories", genre, "bhoot ki kahani", "rahasya"],
                 "thumbnail_idea": "Dramatic cinematic Indian horror mystery moment with shocked protagonist and eerie clue",
-                "thumbnail_headline": "परछाई किसकी थी?",
+                "thumbnail_headline": "आखिर सच क्या था?",
                 "uniqueness_note": "A deep psychological horror mystery with planted clues and a shocking revelation",
             }
