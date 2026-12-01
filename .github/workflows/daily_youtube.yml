@@ -4,16 +4,25 @@ on:
   workflow_dispatch:
     inputs:
       upload_now:
-        description: "Upload to YouTube (scheduled for 9 PM IST)"
+        description: "Upload to YouTube (scheduled for 12 PM Short / 9 PM Long IST)"
         type: boolean
         default: true
         required: false
+      video_format:
+        description: "Video format to generate (long or short)"
+        type: choice
+        default: "long"
+        options:
+          - long
+          - short
   repository_dispatch:
     types: [daily_pipeline, upload_queue]
   schedule:
-    # 1:00 PM IST is 07:30 UTC
+    # 10:30 AM IST is 05:00 UTC -> generates daily Short & schedules publish for 12:00 PM IST
+    - cron: '0 5 * * *'
+    # 1:00 PM IST is 07:30 UTC -> generates daily Long video & schedules publish for 9:00 PM IST
     - cron: '30 7 * * *'
-    # 9:00 PM IST is 15:30 UTC
+    # 9:00 PM IST is 15:30 UTC -> processes deferred/queued uploads
     - cron: '30 15 * * *'
 
 concurrency:
@@ -57,8 +66,24 @@ jobs:
         run: |
           bash scripts/ci/materialize_oauth.sh
 
-      - name: Run Daily Video Pipeline (Generate & Schedule for 9 PM)
-        if: github.event.action == 'daily_pipeline' || (github.event_name == 'workflow_dispatch' && inputs.upload_now != false) || (github.event_name == 'schedule' && github.event.schedule == '30 7 * * *')
+      - name: Run Daily Short Pipeline (Generate at 10:30 AM IST & Schedule for 12:00 PM IST)
+        if: (github.event_name == 'schedule' && github.event.schedule == '0 5 * * *') || (github.event_name == 'workflow_dispatch' && inputs.upload_now != false && inputs.video_format == 'short') || (github.event.action == 'daily_pipeline' && github.event.client_payload.format_mode == 'short')
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_PROVIDER: ${{ secrets.AI_PROVIDER || 'cloudflare' }}
+          SHORT_PUBLISH_HOUR: 12
+          SHORT_PUBLISH_MINUTE: 0
+          PUBLISH_HOUR: 21
+          PUBLISH_MINUTE: 0
+        run: |
+          python -m app.main init-db
+          KEY="daily-short-$(TZ='Asia/Kolkata' date +%Y-%m-%d)"
+          python -m app.main generate --upload --format-mode short --idempotency-key "$KEY"
+
+      - name: Run Daily Long Pipeline (Generate at 1:00 PM IST & Schedule for 9:00 PM IST)
+        if: (github.event_name == 'schedule' && github.event.schedule == '30 7 * * *') || (github.event_name == 'workflow_dispatch' && inputs.upload_now != false && inputs.video_format != 'short') || (github.event.action == 'daily_pipeline' && github.event.client_payload.format_mode != 'short')
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -66,12 +91,14 @@ jobs:
           AI_PROVIDER: ${{ secrets.AI_PROVIDER || 'cloudflare' }}
           PIPELINE_DAILY_RUN_HOUR: 13
           PIPELINE_DAILY_RUN_MINUTE: 0
+          SHORT_PUBLISH_HOUR: 12
+          SHORT_PUBLISH_MINUTE: 0
           PUBLISH_HOUR: 21
           PUBLISH_MINUTE: 0
         run: |
           python -m app.main init-db
           KEY="daily-$(TZ='Asia/Kolkata' date +%Y-%m-%d)"
-          python -m app.main generate --upload --idempotency-key "$KEY"
+          python -m app.main generate --upload --format-mode long --idempotency-key "$KEY"
 
       - name: Run Upload Queue (9 PM Publish / Process Deferred)
         if: github.event.action == 'upload_queue' || (github.event_name == 'schedule' && github.event.schedule == '30 15 * * *')

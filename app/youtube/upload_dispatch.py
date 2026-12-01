@@ -21,15 +21,17 @@ def dispatch_youtube_upload(
     thumbnail_path: Path | None,
     metadata: dict[str, Any],
     story_id: int | None = None,
+    format_mode: str = "long",
 ) -> dict[str, Any]:
     """
-    Upload now if daily quota allows; otherwise queue for the next 6 PM IST slot.
-    When schedule mode is on and quota is free, sets YouTube publishAt to next 6 PM.
+    Upload now if daily quota allows; otherwise queue for the next scheduled slot.
+    Shorts publish at 12:00 PM IST; long videos publish at 9:00 PM IST.
     """
     settings = get_settings()
+    norm_fmt = "short" if format_mode == "short" else "long"
 
-    if not can_upload_today():
-        slot = PublishScheduler().next_slot_when_quota_exhausted()
+    if not can_upload_today(format_mode=norm_fmt):
+        slot = PublishScheduler().next_slot_when_quota_exhausted(format_mode=norm_fmt)
         entry = enqueue(
             video_asset_id=video_asset_id,
             video_path=str(abs_path(video_path)),
@@ -38,6 +40,7 @@ def dispatch_youtube_upload(
             story_id=story_id,
             publish_at_utc=slot,
             reason="daily_quota",
+            format_mode=norm_fmt,
         )
         return {
             "status": "queued",
@@ -49,7 +52,7 @@ def dispatch_youtube_upload(
     privacy = settings.privacy_mode
     publish_at: datetime | None = None
     if settings.publishing_mode == "schedule":
-        publish_at = PublishScheduler().next_publish_time()
+        publish_at = PublishScheduler().next_publish_time(format_mode=norm_fmt)
         if privacy == "private":
             privacy = "public"
 
@@ -62,6 +65,7 @@ def dispatch_youtube_upload(
             privacy=privacy,
             publish_at=publish_at,
             thumbnail_path=thumbnail_path,
+            format_mode=norm_fmt,
         )
         return {
             "status": "uploaded",
@@ -74,7 +78,7 @@ def dispatch_youtube_upload(
             type(exc).__name__,
             exc,
         )
-        slot = PublishScheduler().next_slot_when_quota_exhausted()
+        slot = PublishScheduler().next_slot_when_quota_exhausted(format_mode=norm_fmt)
         reason = f"upload_deferred: {type(exc).__name__} - {str(exc)[:120]}"
         entry = enqueue(
             video_asset_id=video_asset_id,
@@ -84,6 +88,7 @@ def dispatch_youtube_upload(
             story_id=story_id,
             publish_at_utc=slot,
             reason=reason,
+            format_mode=norm_fmt,
         )
         return {
             "status": "queued",

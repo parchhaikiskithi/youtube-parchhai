@@ -109,10 +109,25 @@ def infer_category_from_video(video: dict[str, Any], enabled_categories: list[st
     return None
 
 
-def count_youtube_uploads_today(tz_name: str = "Asia/Kolkata") -> int:
+def _parse_iso_duration_sec(raw: str | None) -> float:
+    """Parse ISO-8601 duration like PT55S or PT9M38S into seconds."""
+    if not raw:
+        return 0.0
+    m = re.match(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$", str(raw).strip())
+    if not m:
+        return 0.0
+    hours = float(m.group(1) or 0)
+    mins = float(m.group(2) or 0)
+    secs = float(m.group(3) or 0)
+    return hours * 3600.0 + mins * 60.0 + secs
+
+
+def count_youtube_uploads_today(
+    tz_name: str = "Asia/Kolkata", format_mode: str | None = None
+) -> int:
     """
-    Count how many videos have already been uploaded OR scheduled for today's date
-    in the given timezone on the connected YouTube channel.
+    Count how many videos (all or filtered by 'short' / 'long') have already been uploaded
+    OR scheduled for today's date in the given timezone on the connected YouTube channel.
     Non-fatal: returns 0 if OAuth is unavailable, offline, or in tests.
     """
     try:
@@ -153,11 +168,12 @@ def count_youtube_uploads_today(tz_name: str = "Asia/Kolkata") -> int:
         if not video_ids:
             return 0
 
-        vids_resp = yt.videos().list(part="snippet,status", id=",".join(video_ids)).execute()
+        vids_resp = yt.videos().list(part="snippet,status,contentDetails", id=",".join(video_ids)).execute()
         count = 0
         for v in vids_resp.get("items") or []:
             sn = v.get("snippet") or {}
             st = v.get("status") or {}
+            cd = v.get("contentDetails") or {}
             if st.get("uploadStatus") in ("deleted", "rejected"):
                 continue
             matched_today = False
@@ -171,8 +187,16 @@ def count_youtube_uploads_today(tz_name: str = "Asia/Kolkata") -> int:
                         break
                 except Exception:
                     continue
-            if matched_today:
-                count += 1
+            if not matched_today:
+                continue
+            if format_mode in ("short", "long"):
+                dur_sec = _parse_iso_duration_sec(cd.get("duration"))
+                title_desc = f"{sn.get('title') or ''} {sn.get('description') or ''}".lower()
+                is_short_vid = "#shorts" in title_desc or (0.0 < dur_sec <= 62.0)
+                v_fmt = "short" if is_short_vid else "long"
+                if v_fmt != format_mode:
+                    continue
+            count += 1
         return count
     except Exception as exc:
         logger.debug("Skipping YouTube daily upload count check: %s", exc)

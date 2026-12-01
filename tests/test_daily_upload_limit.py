@@ -83,3 +83,28 @@ def test_dispatch_queues_for_tomorrow_when_daily_limit_reached(tmp_path: Path):
             )
             assert res["status"] == "queued"
             assert res["reason"] == "daily_quota"
+
+
+def test_short_and_long_quotas_are_tracked_independently(tmp_path: Path):
+    hist = StoryHistoryRegistry(path=tmp_path / "hist.json")
+    hist.record_upload(youtube_video_id="short_1", title="भूतिया लिफ्ट #Shorts", format_mode="short")
+    with patch("app.ai.story_seed_engine.StoryHistoryRegistry", return_value=hist):
+        with patch("app.youtube.recent_uploads.count_youtube_uploads_today", return_value=0):
+            with patch("app.youtube.upload_queue.session_scope") as mock_scope:
+                mock_sess = MagicMock()
+                mock_scope.return_value.__enter__.return_value = mock_sess
+                with patch("app.youtube.upload_queue.Repository") as mock_repo_cls:
+                    mock_repo_cls.return_value.uploads_today_count.return_value = 0
+                    assert can_upload_today(format_mode="short") is False
+                    assert can_upload_today(format_mode="long") is True
+
+
+def test_publish_scheduler_uses_12pm_for_shorts_and_9pm_for_long():
+    from zoneinfo import ZoneInfo
+    from app.youtube.scheduler import PublishScheduler
+
+    sched = PublishScheduler()
+    short_slot = sched._slot(0, format_mode="short").astimezone(ZoneInfo("Asia/Kolkata"))
+    long_slot = sched._slot(0, format_mode="long").astimezone(ZoneInfo("Asia/Kolkata"))
+    assert (short_slot.hour, short_slot.minute) == (12, 0)
+    assert (long_slot.hour, long_slot.minute) == (21, 0)

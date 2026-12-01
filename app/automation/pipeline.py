@@ -54,23 +54,26 @@ class ContentPipeline:
         idempotency_key: str | None = None,
         category_id: str | None = None,
         topic_hint: str | None = None,
+        format_mode: str | None = None,
     ) -> dict[str, Any]:
         if self.settings.emergency_stop:
             raise RuntimeError("Emergency stop enabled")
 
+        requested_fmt = "short" if format_mode == "short" else "long"
         if upload:
             from app.youtube.upload_queue import can_upload_today
 
-            if not can_upload_today():
+            if not can_upload_today(format_mode=requested_fmt):
                 msg = (
-                    f"Daily upload limit ({self.settings.max_daily_uploads} video/day) already reached "
-                    "for today. Skipping generation and upload."
+                    f"Daily {requested_fmt} upload limit already reached for today. "
+                    "Skipping generation and upload."
                 )
                 logger.info(msg)
                 self.notify.send("Daily upload limit reached", msg)
                 return {
                     "status": "skipped",
                     "upload_status": "skipped_daily_limit",
+                    "format_mode": requested_fmt,
                     "reason": msg,
                     "steps": ["skipped_daily_limit"],
                 }
@@ -82,7 +85,9 @@ class ContentPipeline:
         result: dict[str, Any] = {"steps": []}
 
         try:
-            selection = self.category_selector.select(topic_hint=topic_hint)
+            selection = self.category_selector.select(
+                topic_hint=topic_hint, format_mode=format_mode
+            )
             if category_id:
                 from app.content.categories import get_category
 
@@ -286,10 +291,22 @@ class ContentPipeline:
             if upload:
                 from app.youtube.upload_dispatch import dispatch_youtube_upload
 
+                title_out = str(seo["recommended_title"]).strip()
+                desc_out = str(seo.get("description", ""))
+                tags_out = list(seo.get("tags", []))
+                if is_short:
+                    if "#shorts" not in title_out.lower():
+                        suffix = " #Shorts"
+                        title_out = f"{title_out[: 100 - len(suffix)].rstrip()}{suffix}"
+                    if "#shorts" not in desc_out.lower():
+                        desc_out = f"{desc_out}\n\n#Shorts #HindiHorrorShorts".strip()
+                    if "Shorts" not in tags_out:
+                        tags_out.insert(0, "Shorts")
+
                 meta = {
-                    "title": seo["recommended_title"],
-                    "description": seo.get("description", ""),
-                    "tags": seo.get("tags", []),
+                    "title": title_out,
+                    "description": desc_out,
+                    "tags": tags_out,
                     "category_id": seo.get("category_id", "24"),
                 }
                 upload_row = dispatch_youtube_upload(
@@ -298,6 +315,7 @@ class ContentPipeline:
                     thumbnail_path=best_thumb,
                     metadata=meta,
                     story_id=story_id,
+                    format_mode="short" if is_short else "long",
                 )
                 result["upload_status"] = upload_row.get("status")
                 result["scheduled_publish_at"] = upload_row.get("publish_at")

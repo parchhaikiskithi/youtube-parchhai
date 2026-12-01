@@ -34,11 +34,15 @@ def cmd_generate(args: argparse.Namespace) -> None:
     from app.automation.pipeline import ContentPipeline
 
     pipeline = ContentPipeline()
+    fmt = "short" if getattr(args, "short", False) else getattr(args, "format_mode", None)
+    if fmt == "auto":
+        fmt = None
     result = pipeline.run(
         upload=args.upload,
         idempotency_key=args.idempotency_key,
         category_id=getattr(args, "category", None),
         topic_hint=getattr(args, "topic", None),
+        format_mode=fmt,
     )
     print(result)
     status = result.get("upload_status")
@@ -202,6 +206,17 @@ def main(argv: list[str] | None = None) -> int:
         "--topic",
         default=None,
         help="Story topic hint in Hindi (e.g. पुरानी हवेली का रहस्य: परछाई किसकी थी?)",
+    )
+    gen.add_argument(
+        "--format-mode",
+        choices=["auto", "long", "short"],
+        default=None,
+        help="Force output format: long (16:9 10-15 min) or short (9:16 <=60s #Shorts)",
+    )
+    gen.add_argument(
+        "--short",
+        action="store_true",
+        help="Shortcut for --format-mode short",
     )
 
     sub.add_parser("oauth-url", help="Print Google OAuth authorization URL")

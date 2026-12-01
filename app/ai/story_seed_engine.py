@@ -245,16 +245,36 @@ class StoryHistoryRegistry:
         fp = self.fingerprint(title, synopsis)
         return fp in set(data.get("seen_fingerprints", []))
 
-    def uploads_today_count(self, tz_name: str = "Asia/Kolkata") -> int:
+    def uploads_today_count(
+        self, tz_name: str = "Asia/Kolkata", format_mode: str | None = None
+    ) -> int:
         from zoneinfo import ZoneInfo
 
         tz = ZoneInfo(tz_name)
         today_str = datetime.now(tz).date().isoformat()
         data = self._load()
         uploads = data.get("daily_uploads") or []
-        return sum(1 for u in uploads if isinstance(u, dict) and u.get("date_ist") == today_str)
+        total = 0
+        for u in uploads:
+            if not isinstance(u, dict) or u.get("date_ist") != today_str:
+                continue
+            if format_mode in ("short", "long"):
+                u_fmt = u.get("format_mode") or (
+                    "short" if "#shorts" in (u.get("title") or "").lower() else "long"
+                )
+                if u_fmt != format_mode:
+                    continue
+            total += 1
+        return total
 
-    def record_upload(self, *, youtube_video_id: str, title: str, tz_name: str = "Asia/Kolkata") -> None:
+    def record_upload(
+        self,
+        *,
+        youtube_video_id: str,
+        title: str,
+        tz_name: str = "Asia/Kolkata",
+        format_mode: str = "long",
+    ) -> None:
         from zoneinfo import ZoneInfo
 
         tz = ZoneInfo(tz_name)
@@ -266,6 +286,7 @@ class StoryHistoryRegistry:
                 {
                     "video_id": youtube_video_id,
                     "title": title,
+                    "format_mode": "short" if format_mode == "short" else "long",
                     "date_ist": now_local.date().isoformat(),
                     "uploaded_at": now_local.isoformat(),
                 }

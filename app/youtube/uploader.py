@@ -40,15 +40,17 @@ class YouTubeUploader:
         publish_at: datetime | None = None,
         thumbnail_path: Path | None = None,
         force: bool = False,
+        format_mode: str = "long",
     ) -> dict[str, Any]:
         privacy = privacy or self.settings.privacy_mode
+        norm_fmt = "short" if format_mode == "short" else "long"
         if self.settings.emergency_stop:
             raise RuntimeError("Emergency stop is enabled")
 
         if not force:
             from app.youtube.upload_queue import can_upload_today
 
-            if not can_upload_today():
+            if not can_upload_today(format_mode=norm_fmt):
                 raise RuntimeError("Maximum daily uploads reached")
 
         youtube = self._youtube()
@@ -148,6 +150,7 @@ class YouTubeUploader:
                 youtube_video_id=video_id,
                 title=metadata["title"][:100],
                 tz_name=self.settings.timezone,
+                format_mode=norm_fmt,
             )
         except Exception as exc:
             logger.debug("Could not record upload in StoryHistoryRegistry: %s", exc)

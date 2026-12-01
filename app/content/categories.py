@@ -212,7 +212,7 @@ HIGH RETENTION HORROR & SUSPENSE DIRECTIVES:
 def format_duration_range(mode: str) -> tuple[int, int, int, int]:
     """Returns min_sec, max_sec, min_scenes, max_scenes."""
     if mode == "short":
-        return 30, 60, 4, 6
+        return 40, 56, 4, 6
     if mode == "extended":
         return 720, 1080, 18, 25
     if mode == "compilation":

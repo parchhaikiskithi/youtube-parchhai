@@ -45,10 +45,13 @@ class Settings(BaseSettings):
     story_max_scenes: int = 22
     story_min_quality_score: int = 85
     max_daily_uploads: int = 1
+    max_daily_short_uploads: int = 1
     privacy_mode: Literal["private", "unlisted", "public"] = "public"
     publishing_mode: Literal["immediate", "schedule"] = "schedule"
     publish_hour: int = 21
     publish_minute: int = 0
+    short_publish_hour: int = 12
+    short_publish_minute: int = 0
     pipeline_daily_run_hour: int = 13
     pipeline_daily_run_minute: int = 0
     shorts_ratio: float = 0.0
